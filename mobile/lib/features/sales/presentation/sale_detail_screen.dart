@@ -1,0 +1,481 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
+
+import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/errors/app_exception.dart';
+import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/state_views.dart';
+import 'package:bizledger/features/businesses/presentation/business_controller.dart';
+import 'package:bizledger/features/sales/domain/sale_model.dart';
+import 'package:bizledger/features/sales/presentation/sale_controller.dart';
+
+class SaleDetailScreen extends ConsumerWidget {
+  const SaleDetailScreen({super.key, required this.saleId});
+
+  final String saleId;
+
+  Future<void> _recordPayment(
+    BuildContext context,
+    WidgetRef ref,
+    SaleModel sale,
+  ) async {
+    final amountCtrl = TextEditingController(
+      text: sale.outstandingAmount.toStringAsFixed(2),
+    );
+    final refCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    var method = 'cash';
+    final idempKey = const Uuid().v4();
+
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Record Sale Payment',
+                  style: Theme.of(ctx)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Outstanding: ${Formatters.money(sale.outstandingAmount, currency: sale.currency)}',
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Payment Amount (${sale.currency})',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: method,
+                  decoration: const InputDecoration(labelText: 'Method'),
+                  items: const [
+                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                    DropdownMenuItem(
+                      value: 'mobile_money',
+                      child: Text('Mobile Money'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'bank_transfer',
+                      child: Text('Bank Transfer'),
+                    ),
+                    DropdownMenuItem(value: 'other', child: Text('Other')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => method = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: refCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Reference # (Optional)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes (Optional)',
+                  ),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Save Payment'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (submitted == true) {
+      final amt = Decimal.tryParse(amountCtrl.text.trim()) ?? Decimal.zero;
+      try {
+        await ref.read(salesProvider.notifier).recordPayment(
+              sale.id,
+              SalePaymentInput(
+                amount: amt,
+                paymentMethod: method,
+                referenceNumber: refCtrl.text,
+                notes: notesCtrl.text,
+                idempotencyKey: idempKey,
+              ),
+              customerId: sale.customerId,
+            );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Payment recorded')),
+          );
+        }
+      } on AppException catch (exc) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(exc.message)),
+          );
+        }
+      }
+    }
+
+    amountCtrl.dispose();
+    refCtrl.dispose();
+    notesCtrl.dispose();
+  }
+
+  Future<void> _completeDraft(
+    BuildContext context,
+    WidgetRef ref,
+    SaleModel sale,
+  ) async {
+    try {
+      await ref.read(salesProvider.notifier).completeSale(sale.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sale completed & stock deducted')),
+        );
+      }
+    } on AppException catch (exc) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(exc.message)),
+        );
+      }
+    }
+  }
+
+  Future<void> _cancelSale(
+    BuildContext context,
+    WidgetRef ref,
+    SaleModel sale,
+  ) async {
+    final reasonCtrl = TextEditingController();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cancel ${sale.invoiceNumber}?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              sale.status == 'completed'
+                  ? 'Cancelling this completed sale will restore product stock and mark posted payments reversed.'
+                  : 'Cancel this draft sale?',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Cancellation Reason *',
+              ),
+              maxLines: 2,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep Sale'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.errorRed),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      try {
+        await ref
+            .read(salesProvider.notifier)
+            .cancelSale(sale.id, reasonCtrl.text);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Sale cancelled')),
+          );
+        }
+      } on AppException catch (exc) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(exc.message)),
+          );
+        }
+      }
+    }
+    reasonCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeBiz = ref.watch(activeBusinessProvider);
+    final detailAsync = ref.watch(saleDetailProvider(saleId));
+    final canWrite = activeBiz?.hasPermission('sale:write') ?? false;
+    final canPay = activeBiz?.hasPermission('sale:payment') ?? false;
+    final canCancel = activeBiz?.hasPermission('sale:cancel') ?? false;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Sale Details'),
+        actions: [
+          IconButton(
+            tooltip: 'View Invoice',
+            icon: const Icon(Icons.receipt_outlined),
+            onPressed: () => context.push('/sales/$saleId/invoice'),
+          ),
+        ],
+      ),
+      body: detailAsync.when(
+        loading: () => const LoadingView(),
+        error: (err, _) => ErrorStateView(
+          message: err.toString(),
+          onRetry: () => ref.invalidate(saleDetailProvider(saleId)),
+        ),
+        data: (sale) {
+          if (sale == null) {
+            return const ErrorStateView(message: 'Sale not found');
+          }
+
+          return RefreshIndicator(
+            onRefresh: () async => ref.invalidate(saleDetailProvider(saleId)),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              sale.invoiceNumber,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            Chip(label: Text(sale.status.toUpperCase())),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Customer: ${sale.customerName ?? 'Walk-in Customer'}',
+                        ),
+                        Text(
+                          'Date: ${Formatters.dateTime(sale.saleDate)}',
+                          style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (sale.cancellationReason != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Cancelled: ${sale.cancellationReason}',
+                            style: const TextStyle(color: AppTheme.errorRed),
+                          ),
+                        ],
+                        const Divider(height: 24),
+                        _Row('Subtotal', Formatters.money(sale.subtotal, currency: sale.currency)),
+                        _Row('Discount', Formatters.money(sale.discountAmount, currency: sale.currency)),
+                        _Row('Tax', Formatters.money(sale.taxAmount, currency: sale.currency)),
+                        const Divider(),
+                        _Row(
+                          'Grand Total',
+                          Formatters.money(sale.grandTotal, currency: sale.currency),
+                          bold: true,
+                        ),
+                        _Row(
+                          'Amount Paid',
+                          Formatters.money(sale.amountPaid, currency: sale.currency),
+                        ),
+                        _Row(
+                          'Outstanding',
+                          Formatters.money(
+                            sale.outstandingAmount,
+                            currency: sale.currency,
+                          ),
+                          bold: sale.outstandingAmount > Decimal.zero,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    if (sale.status == 'draft' && canWrite)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () => _completeDraft(context, ref, sale),
+                        icon: const Icon(Icons.check_rounded),
+                        label: const Text('Complete Sale'),
+                      ),
+                    if (sale.status == 'completed' &&
+                        sale.outstandingAmount > Decimal.zero &&
+                        canPay)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () => _recordPayment(context, ref, sale),
+                        icon: const Icon(Icons.payments_outlined),
+                        label: const Text('Record Payment'),
+                      ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () =>
+                          context.push('/sales/${sale.id}/invoice'),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: const Text('Invoice View'),
+                    ),
+                    if (sale.status != 'cancelled' && canCancel)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          foregroundColor: AppTheme.errorRed,
+                        ),
+                        onPressed: () => _cancelSale(context, ref, sale),
+                        icon: const Icon(Icons.cancel_outlined),
+                        label: const Text('Cancel Sale'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Line Items (${sale.items.length})',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                ...sale.items.map(
+                  (item) => Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      title: Text(item.productNameSnapshot),
+                      subtitle: Text(
+                        '${Formatters.quantity(item.quantity, item.unitSnapshot)} × ${Formatters.money(item.unitPrice, currency: sale.currency)}'
+                        '${item.discountAmount > Decimal.zero ? ' (-${Formatters.money(item.discountAmount, currency: sale.currency)})' : ''}',
+                      ),
+                      trailing: Text(
+                        Formatters.money(
+                          item.lineTotal,
+                          currency: sale.currency,
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Payments (${sale.payments.length})',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                if (sale.payments.isEmpty)
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('No payments recorded yet.'),
+                    ),
+                  )
+                else
+                  ...sale.payments.map(
+                    (p) => Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Icon(
+                          p.status == 'reversed'
+                              ? Icons.undo_rounded
+                              : Icons.check_circle_outline_rounded,
+                          color: p.status == 'reversed'
+                              ? AppTheme.errorRed
+                              : AppTheme.successGreen,
+                        ),
+                        title: Text(
+                          Formatters.money(p.amount, currency: sale.currency),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            decoration: p.status == 'reversed'
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${p.paymentMethod} • ${Formatters.dateTime(p.paymentDate)}'
+                          '${p.referenceNumber != null ? ' • Ref: ${p.referenceNumber}' : ''}',
+                        ),
+                        trailing: Text(p.status.toUpperCase()),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row(this.label, this.value, {this.bold = false});
+
+  final String label;
+  final String value;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = bold
+        ? const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)
+        : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: style),
+          Text(value, style: style),
+        ],
+      ),
+    );
+  }
+}

@@ -23,6 +23,11 @@ REDACTED_KEYS = frozenset(
         "service_role_key",
         "supabase_service_role_key",
         "supabase_jwt_secret",
+        "ai_api_key",
+        "openai_api_key",
+        "gemini_api_key",
+        "api_key",
+        "x-goog-api-key",
     }
 )
 

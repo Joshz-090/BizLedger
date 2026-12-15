@@ -36,6 +36,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   final _minStockCtrl = TextEditingController(text: '0');
   final _openingStockCtrl = TextEditingController(text: '0');
   final _openingReasonCtrl = TextEditingController();
+  final _imageUrlCtrl = TextEditingController();
 
   String _unit = 'piece';
   String? _categoryId;
@@ -53,6 +54,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _minStockCtrl.dispose();
     _openingStockCtrl.dispose();
     _openingReasonCtrl.dispose();
+    _imageUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -62,6 +64,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _skuCtrl.text = product.sku;
     _barcodeCtrl.text = product.barcode ?? '';
     _descriptionCtrl.text = product.description ?? '';
+    _imageUrlCtrl.text = product.imageUrl ?? '';
     _purchaseCostCtrl.text = product.purchaseCost.toStringAsFixed(2);
     _sellingPriceCtrl.text = product.sellingPrice.toStringAsFixed(2);
     _minStockCtrl.text = Formatters.decimalPlain(product.minStockThreshold);
@@ -90,6 +93,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             purchaseCost: Decimal.parse(_purchaseCostCtrl.text.trim()),
             sellingPrice: Decimal.parse(_sellingPriceCtrl.text.trim()),
             minStockThreshold: Decimal.parse(_minStockCtrl.text.trim()),
+            imageUrl: _imageUrlCtrl.text,
           ),
         );
         if (mounted) {
@@ -110,6 +114,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             minStockThreshold: Decimal.parse(_minStockCtrl.text.trim()),
             openingStock: Decimal.parse(_openingStockCtrl.text.trim()),
             openingStockReason: _openingReasonCtrl.text,
+            imageUrl: _imageUrlCtrl.text,
             idempotencyKey: const Uuid().v4(),
           ),
         );
@@ -334,6 +339,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _imageUrlCtrl,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(
+                        labelText: 'Product Image URL (optional)',
+                        hintText: 'https://...',
+                      ),
+                    ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _descriptionCtrl,

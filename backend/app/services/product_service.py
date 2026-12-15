@@ -89,6 +89,7 @@ class ProductService:
             barcode=payload.barcode,
             unit=payload.unit,
             purchase_cost=payload.purchase_cost,
+            weighted_avg_cost=payload.purchase_cost,
             selling_price=payload.selling_price,
             min_stock_threshold=payload.min_stock_threshold,
             current_stock=Decimal("0.000"),

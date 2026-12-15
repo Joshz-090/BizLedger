@@ -18,6 +18,7 @@ class CreateBusinessScreen extends ConsumerStatefulWidget {
 class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _descController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _cityController = TextEditingController(text: 'Addis Ababa');
@@ -25,6 +26,7 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
 
   String _businessType = 'Retail';
   String _currency = 'ETB';
+  String _timezone = 'Africa/Addis_Ababa';
   bool _isSubmitting = false;
 
   static const _businessTypes = [
@@ -41,10 +43,12 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
   ];
 
   static const _currencies = ['ETB', 'USD', 'EUR'];
+  static const _timezones = ['Africa/Addis_Ababa', 'Africa/Nairobi', 'UTC'];
 
   @override
   void dispose() {
     _nameController.dispose();
+    _descController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
     _cityController.dispose();
@@ -59,11 +63,13 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
       await ref.read(businessControllerProvider.notifier).createBusiness(
             name: _nameController.text,
             businessType: _businessType,
+            description: _descController.text,
             phone: _phoneController.text,
             email: _emailController.text,
             city: _cityController.text,
             address: _addressController.text,
             defaultCurrency: _currency,
+            timezone: _timezone,
           );
       if (mounted) {
         showAppSnackBar(context, 'Business created and selected');
@@ -153,6 +159,31 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
                       onChanged: (v) {
                         if (v != null) setState(() => _currency = v);
                       },
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<String>(
+                      initialValue: _timezone,
+                      decoration: const InputDecoration(
+                        labelText: 'Timezone *',
+                        prefixIcon: Icon(Icons.schedule_outlined),
+                      ),
+                      items: _timezones
+                          .map(
+                            (tz) => DropdownMenuItem(value: tz, child: Text(tz)),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _timezone = v);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _descController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Business Description (optional)',
+                        prefixIcon: Icon(Icons.notes_outlined),
+                      ),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

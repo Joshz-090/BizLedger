@@ -1,5 +1,12 @@
 """Export all SQLAlchemy ORM models for metadata discovery."""
 
+from app.models.accounting import (
+    ChartOfAccount,
+    FinancialPeriod,
+    JournalEntry,
+    JournalEntryLine,
+)
+from app.models.ai import AIConversation, AIMessage, AIUsageLog
 from app.models.business import (
     AuditLog,
     Business,
@@ -10,19 +17,55 @@ from app.models.business import (
     role_permissions,
 )
 from app.models.catalog import Product, ProductCategory
+from app.models.finance import (
+    AccountTransfer,
+    ExpenseCategory,
+    ExpensePayment,
+    ExpenseRecord,
+    FinancialAccount,
+    FinancialAdjustment,
+    IncomeCategory,
+    IncomeRecord,
+)
 from app.models.inventory import InventoryMovement
+from app.models.partners import Customer, Supplier
+from app.models.purchases import Purchase, PurchaseItem, PurchasePayment
+from app.models.sales import Sale, SaleItem, SalePayment
 from app.models.user import User
 
 __all__ = [
+    "AIConversation",
+    "AIMessage",
+    "AIUsageLog",
+    "AccountTransfer",
     "AuditLog",
     "Business",
     "BusinessInvitation",
     "BusinessMembership",
+    "ChartOfAccount",
+    "Customer",
+    "ExpenseCategory",
+    "ExpensePayment",
+    "ExpenseRecord",
+    "FinancialAccount",
+    "FinancialAdjustment",
+    "FinancialPeriod",
+    "IncomeCategory",
+    "IncomeRecord",
     "InventoryMovement",
+    "JournalEntry",
+    "JournalEntryLine",
     "Permission",
     "Product",
     "ProductCategory",
+    "Purchase",
+    "PurchaseItem",
+    "PurchasePayment",
     "Role",
+    "Sale",
+    "SaleItem",
+    "SalePayment",
+    "Supplier",
     "User",
     "role_permissions",
 ]

@@ -20,8 +20,9 @@ Key principles enforced from Phase 1:
 4. `businesses`: Tenant root entity (`default_currency = 'ETB'`, `allow_negative_stock = false`, `owner_user_id`).
 5. `business_memberships`: Many-to-many link between `users` and `businesses` with `role_id` and `status` (`active`, `invited`, `suspended`).
 6. `product_categories`: Business-scoped categories with `is_archived` soft-archiving.
-7. `products`: Business-scoped items with SKU, optional barcode, explicit `unit`, `purchase_cost`, `selling_price`, `min_stock_threshold`, cached `current_stock`, and `is_archived`.
-8. `inventory_movements`: Append-only stock ledger (`movement_type`, `quantity_delta`, `quantity_before`, `quantity_after`, `unit_cost`, `reason`, `reference_type`, `reference_id`, `idempotency_key`, `performed_by_user_id`, `created_at`).
+7. `products`: Business-scoped items with SKU, optional barcode, explicit `unit`, `purchase_cost`, `selling_price`, `min_stock_threshold`, cached `current_stock`, optional `image_url` (for future Supabase Storage), and `is_archived`.
+8. `inventory_movements`: Append-only stock ledger (`movement_type`, `quantity_delta`, `quantity_before`, `quantity_after`, `unit_cost`, `reason`, `notes`, `reference_type`, `reference_id`, `idempotency_key`, `performed_by_user_id`, `created_at`).
+9. `business_invitations` & `audit_logs`: Secure expiring employee invitations (SHA-256 hashed tokens) and append-only audit trail for membership, role, and ownership changes.
 
 ---
 

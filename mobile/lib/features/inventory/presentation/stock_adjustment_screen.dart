@@ -13,7 +13,7 @@ import 'package:bizledger/features/inventory/presentation/inventory_controller.d
 import 'package:bizledger/features/products/domain/product_model.dart';
 import 'package:bizledger/features/products/presentation/product_controller.dart';
 
-/// Screen 14: Manual stock adjustment screen with direction, quantity, and audit reason.
+/// Screen 14: Stock-in, stock-out, and adjustment form with review & confirmation.
 class StockAdjustmentScreen extends ConsumerStatefulWidget {
   const StockAdjustmentScreen({super.key, this.initialProductId});
 
@@ -28,10 +28,14 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
   final _formKey = GlobalKey<FormState>();
   final _quantityCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
 
   String? _selectedProductId;
-  String _direction = 'in';
+  String _movementType = 'adjustment_in';
   bool _isSubmitting = false;
+
+  bool get _isIncoming =>
+      _movementType == 'adjustment_in' || _movementType == 'stock_in';
 
   @override
   void initState() {
@@ -43,24 +47,68 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
   void dispose() {
     _quantityCtrl.dispose();
     _reasonCtrl.dispose();
+    _notesCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _reviewAndSubmit(ProductModel selectedProduct) async {
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedProductId == null) {
-      showAppSnackBar(context, 'Please select a product', isError: true);
-      return;
-    }
+
+    final qty = Decimal.parse(_quantityCtrl.text.trim());
+    final projected = _isIncoming
+        ? selectedProduct.currentStock + qty
+        : selectedProduct.currentStock - qty;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Review Stock Movement'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Product: ${selectedProduct.name}'),
+            const SizedBox(height: 6),
+            Text(
+              'Current Stock: ${Formatters.quantity(selectedProduct.currentStock, selectedProduct.unit)}',
+            ),
+            Text(
+              'Change: ${_isIncoming ? '+' : '-'}${Formatters.quantity(qty, selectedProduct.unit)} ($_movementType)',
+            ),
+            Text(
+              'Projected Stock: ${Formatters.quantity(projected, selectedProduct.unit)}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text('Reason: ${_reasonCtrl.text.trim()}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Edit'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
 
     setState(() => _isSubmitting = true);
     try {
       await ref.read(inventoryActionsProvider).adjustStock(
             StockAdjustmentInput(
-              productId: _selectedProductId!,
-              direction: _direction,
-              quantity: Decimal.parse(_quantityCtrl.text.trim()),
+              productId: selectedProduct.id,
+              direction: _isIncoming ? 'in' : 'out',
+              movementType: _movementType,
+              quantity: qty,
               reason: _reasonCtrl.text,
+              notes: _notesCtrl.text,
               idempotencyKey: const Uuid().v4(),
             ),
           );
@@ -162,28 +210,34 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Adjustment Type',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(
-                            value: 'in',
-                            label: Text('Add Stock (+)'),
-                            icon: Icon(Icons.add_circle_outline),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: _movementType,
+                        decoration: const InputDecoration(
+                          labelText: 'Movement Type *',
+                          prefixIcon: Icon(Icons.swap_vert_rounded),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'adjustment_in',
+                            child: Text('Adjustment In (+)'),
                           ),
-                          ButtonSegment(
-                            value: 'out',
-                            label: Text('Remove Stock (-)'),
-                            icon: Icon(Icons.remove_circle_outline),
+                          DropdownMenuItem(
+                            value: 'stock_in',
+                            child: Text('Stock In (+)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'adjustment_out',
+                            child: Text('Adjustment Out (-)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'stock_out',
+                            child: Text('Stock Out (-)'),
                           ),
                         ],
-                        selected: {_direction},
-                        onSelectionChanged: (sel) =>
-                            setState(() => _direction = sel.first),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _movementType = v);
+                        },
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
@@ -201,7 +255,7 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _reasonCtrl,
-                        maxLines: 3,
+                        maxLines: 2,
                         decoration: const InputDecoration(
                           labelText: 'Reason for Adjustment *',
                           hintText:
@@ -213,9 +267,25 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                           minLength: 3,
                         ),
                       ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _notesCtrl,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Additional Notes (optional)',
+                        ),
+                      ),
                       const SizedBox(height: 24),
                       FilledButton(
-                        onPressed: _isSubmitting ? null : _submit,
+                        onPressed: _isSubmitting
+                            ? null
+                            : () {
+                                if (selectedProduct == null) {
+                                  _formKey.currentState!.validate();
+                                  return;
+                                }
+                                _reviewAndSubmit(selectedProduct);
+                              },
                         child: _isSubmitting
                             ? const SizedBox(
                                 height: 20,

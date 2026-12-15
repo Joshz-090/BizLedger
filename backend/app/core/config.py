@@ -53,6 +53,21 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = "authenticated"
     supabase_jwks_cache_seconds: int = 300
 
+    # AI Assistant (Backend-only; NEVER expose AI_API_KEY to mobile clients)
+    ai_provider: str = "gemini"
+    ai_model: str = "gemini-2.5-flash"
+    ai_api_key: str = ""
+    ai_base_url: str | None = None
+    ai_max_tokens: int = 1200
+    ai_temperature: float = 0.2
+    ai_timeout_seconds: float = 25.0
+    ai_max_retries: int = 2
+    ai_max_message_chars: int = 2000
+    ai_context_window_messages: int = 12
+    ai_user_rate_limit_per_minute: int = 20
+    ai_daily_token_limit_per_business: int = 100000
+    ai_cache_ttl_seconds: int = 60
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: object) -> list[str]:

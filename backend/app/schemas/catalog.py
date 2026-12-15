@@ -192,6 +192,7 @@ class ProductResponse(BaseModel):
     barcode: str | None
     unit: str
     purchase_cost: MoneyDecimal
+    weighted_avg_cost: MoneyDecimal
     selling_price: MoneyDecimal
     min_stock_threshold: QuantityDecimal
     current_stock: QuantityDecimal

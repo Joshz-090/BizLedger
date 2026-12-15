@@ -1,6 +1,6 @@
 """Ledger-based inventory service reusable across Phase 1 and future modules."""
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
 from sqlalchemy import func, select
@@ -41,6 +41,7 @@ def to_product_response(product: Product) -> ProductResponse:
         barcode=product.barcode,
         unit=product.unit,
         purchase_cost=Decimal(product.purchase_cost),
+        weighted_avg_cost=Decimal(product.weighted_avg_cost),
         selling_price=Decimal(product.selling_price),
         min_stock_threshold=min_threshold,
         current_stock=current_stock,
@@ -147,6 +148,23 @@ class InventoryService:
             performed_by_user_id=actor_user.id,
         )
         product.current_stock = qty_after
+
+        if (
+            Decimal(quantity_delta) > Decimal("0")
+            and unit_cost is not None
+            and movement_type in {"opening_stock", "stock_in", "purchase"}
+        ):
+            cost_in = Decimal(unit_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if qty_before <= Decimal("0"):
+                product.weighted_avg_cost = cost_in
+            elif qty_after > Decimal("0"):
+                old_wac = Decimal(product.weighted_avg_cost)
+                if old_wac == Decimal("0"):
+                    old_wac = Decimal(product.purchase_cost)
+                total_value = (qty_before * old_wac) + (Decimal(quantity_delta) * cost_in)
+                product.weighted_avg_cost = (total_value / qty_after).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
 
         InventoryRepository.add(db, movement)
         ProductRepository.save(db, product)
@@ -301,7 +319,9 @@ class InventoryService:
 
         for product in active_products:
             stock = Decimal(product.current_stock)
-            cost = Decimal(product.purchase_cost)
+            cost = Decimal(product.weighted_avg_cost)
+            if cost <= Decimal("0") and Decimal(product.purchase_cost) > Decimal("0"):
+                cost = Decimal(product.purchase_cost)
             total_stock_qty += stock
             if stock > Decimal("0"):
                 total_cost_value += stock * cost

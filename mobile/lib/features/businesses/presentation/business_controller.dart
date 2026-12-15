@@ -4,8 +4,13 @@ import 'package:bizledger/core/storage/secure_storage_service.dart';
 import 'package:bizledger/features/businesses/data/business_repository.dart';
 import 'package:bizledger/features/businesses/domain/business_model.dart';
 import 'package:bizledger/features/categories/presentation/category_controller.dart';
-import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
+import 'package:bizledger/features/customers/presentation/customer_controller.dart';
 import 'package:bizledger/features/products/presentation/product_controller.dart';
+import 'package:bizledger/features/purchases/presentation/purchase_controller.dart';
+import 'package:bizledger/features/sales/presentation/sale_controller.dart';
+import 'package:bizledger/features/suppliers/presentation/supplier_controller.dart';
+import 'package:bizledger/features/analytics/presentation/analytics_controller.dart';
+import 'package:bizledger/features/finance/presentation/finance_controller.dart';
 
 class BusinessState {
   const BusinessState({
@@ -46,17 +51,15 @@ class BusinessController extends Notifier<BusinessState> {
   @override
   BusinessState build() => const BusinessState();
 
-  void _invalidateBusinessScopedCaches() {
+  void _resetBusinessScopedFilters() {
     ref.read(productFilterProvider.notifier).reset();
     ref.read(categorySearchProvider.notifier).state = '';
-    ref.invalidate(categoriesProvider(false));
-    ref.invalidate(categoriesProvider(true));
-    ref.invalidate(productsProvider);
-    ref.invalidate(inventorySummaryProvider);
-    ref.invalidate(inventoryMovementsProvider(null));
-    ref.invalidate(membershipsProvider);
-    ref.invalidate(businessInvitationsProvider);
-    ref.invalidate(businessAuditLogsProvider);
+    ref.read(customerFilterProvider.notifier).reset();
+    ref.read(supplierFilterProvider.notifier).reset();
+    ref.read(saleFilterProvider.notifier).reset();
+    ref.read(purchaseFilterProvider.notifier).reset();
+    ref.read(expensePaymentFilterProvider.notifier).state = null;
+    ref.read(analyticsWindowProvider.notifier).reset();
   }
 
   Future<void> loadBusinesses() async {
@@ -101,7 +104,7 @@ class BusinessController extends Notifier<BusinessState> {
   Future<void> selectBusiness(BusinessModel business) async {
     await ref.read(secureStorageProvider).saveActiveBusinessId(business.id);
     state = state.copyWith(activeBusiness: business, clearError: true);
-    _invalidateBusinessScopedCaches();
+    _resetBusinessScopedFilters();
   }
 
   Future<BusinessModel> createBusiness({
@@ -138,7 +141,7 @@ class BusinessController extends Notifier<BusinessState> {
       isLoading: false,
       hasLoaded: true,
     );
-    _invalidateBusinessScopedCaches();
+    _resetBusinessScopedFilters();
     return created;
   }
 
@@ -177,7 +180,6 @@ class BusinessController extends Notifier<BusinessState> {
         .map((b) => b.id == updated.id ? updated : b)
         .toList(growable: false);
     state = state.copyWith(businesses: updatedList, activeBusiness: updated);
-    ref.invalidate(inventorySummaryProvider);
     return updated;
   }
 
@@ -195,11 +197,10 @@ class BusinessController extends Notifier<BusinessState> {
     state = BusinessState(
       businesses: remaining,
       activeBusiness: nextActive,
-      clearActive: nextActive == null,
       isLoading: false,
       hasLoaded: true,
     );
-    _invalidateBusinessScopedCaches();
+    _resetBusinessScopedFilters();
   }
 
   void reset() {

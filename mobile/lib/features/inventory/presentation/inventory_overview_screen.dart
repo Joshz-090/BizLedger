@@ -9,17 +9,31 @@ import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
+import 'package:bizledger/features/products/presentation/product_controller.dart';
 
-/// Screen 13: Inventory overview with low-stock watch list and full movement ledger.
-class InventoryOverviewScreen extends ConsumerWidget {
+enum _StockStatusFilter { all, low, outOfStock, normal }
+
+/// Screen 13: Inventory overview, current stock levels with filters, and movement ledger.
+class InventoryOverviewScreen extends ConsumerStatefulWidget {
   const InventoryOverviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<InventoryOverviewScreen> createState() =>
+      _InventoryOverviewScreenState();
+}
+
+class _InventoryOverviewScreenState
+    extends ConsumerState<InventoryOverviewScreen> {
+  _StockStatusFilter _statusFilter = _StockStatusFilter.all;
+  String _stockQuery = '';
+
+  @override
+  Widget build(BuildContext context) {
     final activeBiz = ref.watch(activeBusinessProvider);
     final canAdjust = activeBiz?.hasPermission('inventory:adjust') ?? false;
     final summaryAsync = ref.watch(inventorySummaryProvider);
     final movementsAsync = ref.watch(inventoryMovementsProvider(null));
+    final productsAsync = ref.watch(productsProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -38,6 +52,7 @@ class InventoryOverviewScreen extends ConsumerWidget {
           onRetry: () {
             ref.invalidate(inventorySummaryProvider);
             ref.invalidate(inventoryMovementsProvider(null));
+            ref.invalidate(productsProvider);
           },
         ),
         data: (summary) {
@@ -47,6 +62,7 @@ class InventoryOverviewScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(inventorySummaryProvider);
               ref.invalidate(inventoryMovementsProvider(null));
+              ref.invalidate(productsProvider);
             },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
@@ -57,6 +73,7 @@ class InventoryOverviewScreen extends ConsumerWidget {
                       child: MetricCard(
                         label: 'Low-Stock Items',
                         value: '${summary.lowStockCount}',
+                        subtitle: '${summary.outOfStockCount} out of stock',
                         icon: Icons.warning_amber_rounded,
                         accentColor: summary.lowStockCount > 0
                             ? AppTheme.warningAmber
@@ -79,48 +96,115 @@ class InventoryOverviewScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Low-Stock Watchlist',
+                  'Current Stock Levels',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (summary.lowStockProducts.isEmpty)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(18),
-                      child: Text(
-                        'All active products are above their minimum stock thresholds.',
-                      ),
-                    ),
-                  )
-                else
-                  Card(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: summary.lowStockProducts.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final p = summary.lowStockProducts[index];
-                        return ListTile(
-                          title: Text(
-                            p.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            'Available: ${Formatters.quantity(p.currentStock, p.unit)} • Min: ${Formatters.quantity(p.minStockThreshold, p.unit)}',
-                          ),
-                          trailing: StockStatusBadge(
-                            currentStock: p.currentStock,
-                            isLowStock: p.isLowStock,
-                            isArchived: p.isArchived,
-                          ),
-                          onTap: () => context.push('/products/${p.id}'),
-                        );
-                      },
-                    ),
+                TextField(
+                  onChanged: (v) => setState(() => _stockQuery = v.trim().toLowerCase()),
+                  decoration: const InputDecoration(
+                    hintText: 'Filter stock list by product name or SKU...',
+                    prefixIcon: Icon(Icons.search),
                   ),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: _statusFilter == _StockStatusFilter.all,
+                        onSelected: (_) =>
+                            setState(() => _statusFilter = _StockStatusFilter.all),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Low Stock'),
+                        selected: _statusFilter == _StockStatusFilter.low,
+                        onSelected: (_) =>
+                            setState(() => _statusFilter = _StockStatusFilter.low),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Out of Stock'),
+                        selected: _statusFilter == _StockStatusFilter.outOfStock,
+                        onSelected: (_) => setState(
+                          () => _statusFilter = _StockStatusFilter.outOfStock,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Normal'),
+                        selected: _statusFilter == _StockStatusFilter.normal,
+                        onSelected: (_) => setState(
+                          () => _statusFilter = _StockStatusFilter.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                productsAsync.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (e, _) => Text(e.toString()),
+                  data: (page) {
+                    final filtered = page.items.where((p) {
+                      if (p.isArchived) return false;
+                      if (_stockQuery.isNotEmpty &&
+                          !p.name.toLowerCase().contains(_stockQuery) &&
+                          !p.sku.toLowerCase().contains(_stockQuery)) {
+                        return false;
+                      }
+                      return switch (_statusFilter) {
+                        _StockStatusFilter.all => true,
+                        _StockStatusFilter.low =>
+                          p.isLowStock && p.currentStock > Decimal.zero,
+                        _StockStatusFilter.outOfStock =>
+                          p.currentStock <= Decimal.zero,
+                        _StockStatusFilter.normal => !p.isLowStock,
+                      };
+                    }).toList(growable: false);
+
+                    if (filtered.isEmpty) {
+                      return const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Text('No products match the selected stock filter.'),
+                        ),
+                      );
+                    }
+
+                    return Card(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final p = filtered[index];
+                          return ListTile(
+                            title: Text(
+                              p.name,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              'Available: ${Formatters.quantity(p.currentStock, p.unit)} • Min: ${Formatters.quantity(p.minStockThreshold, p.unit)}',
+                            ),
+                            trailing: StockStatusBadge(
+                              currentStock: p.currentStock,
+                              isLowStock: p.isLowStock,
+                              isArchived: p.isArchived,
+                            ),
+                            onTap: () => context.push('/products/${p.id}'),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 22),
                 Text(
                   'Movement History',
@@ -165,7 +249,7 @@ class InventoryOverviewScreen extends ConsumerWidget {
                               ),
                             ),
                             subtitle: Text(
-                              '${mov.reason}\n${Formatters.decimalPlain(mov.quantityBefore)} → ${Formatters.decimalPlain(mov.quantityAfter)} ${Formatters.unitLabel(mov.productUnit)} • ${mov.performedByName} • ${Formatters.dateTime(mov.createdAt)}',
+                              '${mov.reason}${mov.notes != null ? ' • ${mov.notes}' : ''}\n${Formatters.decimalPlain(mov.quantityBefore)} → ${Formatters.decimalPlain(mov.quantityAfter)} ${Formatters.unitLabel(mov.productUnit)} • ${mov.performedByName} • ${Formatters.dateTime(mov.createdAt)}',
                             ),
                             isThreeLine: true,
                             trailing: Text(

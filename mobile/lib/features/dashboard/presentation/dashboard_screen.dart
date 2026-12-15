@@ -9,6 +9,10 @@ import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
+import 'package:bizledger/features/purchases/presentation/purchase_controller.dart';
+import 'package:bizledger/features/sales/presentation/sale_controller.dart';
+import 'package:bizledger/features/analytics/presentation/analytics_controller.dart';
+import 'package:bizledger/features/finance/presentation/finance_controller.dart';
 
 /// Screen 8: Main business dashboard showing live Phase 1 metrics, movements, and quick actions.
 class DashboardScreen extends ConsumerWidget {
@@ -28,6 +32,20 @@ class DashboardScreen extends ConsumerWidget {
     }
 
     final summaryAsync = ref.watch(inventorySummaryProvider);
+    final canReadSales = activeBiz.hasPermission('sale:read');
+    final canReadPurchases = activeBiz.hasPermission('purchase:read');
+    final canReadFinance = activeBiz.hasPermission('finance:read');
+    final canReadAnalytics = activeBiz.hasPermission('analytics:read');
+    final salesSummary =
+        canReadSales ? ref.watch(salesSummaryProvider).valueOrNull : null;
+    final purchasesSummary = canReadPurchases
+        ? ref.watch(purchasesSummaryProvider).valueOrNull
+        : null;
+    final financeSummary =
+        canReadFinance ? ref.watch(financeSummaryProvider).valueOrNull : null;
+    final dashAnalytics = canReadAnalytics
+        ? ref.watch(dashboardAnalyticsProvider).valueOrNull
+        : null;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -50,6 +68,12 @@ class DashboardScreen extends ConsumerWidget {
           ),
         ),
         actions: [
+          if (activeBiz.hasPermission('ai:read'))
+            IconButton(
+              tooltip: 'AI Business Assistant',
+              onPressed: () => context.push('/ai'),
+              icon: const Icon(Icons.auto_awesome_outlined),
+            ),
           IconButton(
             tooltip: 'Categories',
             onPressed: () => context.push('/categories'),
@@ -57,7 +81,7 @@ class DashboardScreen extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => context.push('/settings'),
+            onPressed: () => context.go('/settings'),
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
@@ -74,12 +98,18 @@ class DashboardScreen extends ConsumerWidget {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(inventorySummaryProvider),
+            onRefresh: () async {
+              ref.invalidate(inventorySummaryProvider);
+              if (canReadSales) ref.invalidate(salesSummaryProvider);
+              if (canReadPurchases) ref.invalidate(purchasesSummaryProvider);
+              if (canReadFinance) ref.invalidate(financeSummaryProvider);
+              if (canReadAnalytics) ref.invalidate(dashboardAnalyticsProvider);
+            },
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  '${activeBiz.businessType} • ${activeBiz.defaultCurrency}',
+                  '${activeBiz.businessType} • ${activeBiz.defaultCurrency} • Role: ${activeBiz.roleCode}',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -87,43 +117,62 @@ class DashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 14),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final crossAxisCount = constraints.maxWidth >= 720 ? 4 : 2;
+                    final crossAxisCount = constraints.maxWidth >= 720 ? 3 : 2;
                     return GridView.count(
                       crossAxisCount: crossAxisCount,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
-                      childAspectRatio: crossAxisCount == 4 ? 1.25 : 1.18,
+                      childAspectRatio: crossAxisCount == 3 ? 1.45 : 1.15,
                       children: [
                         MetricCard(
-                          label: 'Total Products',
+                          label: 'Active Products',
                           value: '${summary.totalProducts}',
                           subtitle: '${summary.archivedProducts} archived',
                           icon: Icons.inventory_2_outlined,
                           onTap: () => context.go('/products'),
                         ),
                         MetricCard(
+                          label: 'Categories',
+                          value: '${summary.totalCategories}',
+                          subtitle: 'Active catalog groups',
+                          icon: Icons.category_outlined,
+                          onTap: () => context.push('/categories'),
+                        ),
+                        MetricCard(
                           label: 'Total Stock Units',
                           value: Formatters.decimalPlain(
                             summary.totalStockQuantity,
                           ),
-                          subtitle: 'Combined across items',
+                          subtitle: 'Combined unit count',
                           icon: Icons.layers_outlined,
                           accentColor: AppTheme.secondaryAmber,
-                          onTap: () => context.go('/inventory'),
+                          onTap: () => context.push('/inventory'),
                         ),
                         MetricCard(
                           label: 'Low-Stock Items',
                           value: '${summary.lowStockCount}',
                           subtitle: summary.lowStockCount > 0
-                              ? 'Needs restock'
+                              ? 'At or below threshold'
                               : 'All levels healthy',
                           icon: Icons.warning_amber_rounded,
                           accentColor: summary.lowStockCount > 0
                               ? AppTheme.warningAmber
                               : AppTheme.successGreen,
-                          onTap: () => context.go('/inventory'),
+                          onTap: () => context.push('/inventory'),
+                        ),
+                        MetricCard(
+                          label: 'Out-of-Stock',
+                          value: '${summary.outOfStockCount}',
+                          subtitle: summary.outOfStockCount > 0
+                              ? 'Zero available stock'
+                              : 'No stockouts',
+                          icon: Icons.remove_shopping_cart_outlined,
+                          accentColor: summary.outOfStockCount > 0
+                              ? AppTheme.errorRed
+                              : AppTheme.successGreen,
+                          onTap: () => context.push('/inventory'),
                         ),
                         MetricCard(
                           label: 'Stock Cost Value',
@@ -134,6 +183,61 @@ class DashboardScreen extends ConsumerWidget {
                           subtitle: 'At purchase cost',
                           icon: Icons.account_balance_wallet_outlined,
                         ),
+                        if (salesSummary != null)
+                          MetricCard(
+                            label: 'Sales Revenue',
+                            value: Formatters.money(
+                              salesSummary.totalRevenue,
+                              currency: salesSummary.currency,
+                            ),
+                            subtitle:
+                                'Receivable: ${Formatters.money(salesSummary.totalOutstanding, currency: salesSummary.currency)}',
+                            icon: Icons.point_of_sale_rounded,
+                            accentColor: AppTheme.successGreen,
+                            onTap: () => context.go('/sales'),
+                          ),
+                        if (purchasesSummary != null)
+                          MetricCard(
+                            label: 'Purchases Value',
+                            value: Formatters.money(
+                              purchasesSummary.totalPurchasedValue,
+                              currency: purchasesSummary.currency,
+                            ),
+                            subtitle:
+                                'Payable: ${Formatters.money(purchasesSummary.totalOutstanding, currency: purchasesSummary.currency)}',
+                            icon: Icons.shopping_bag_rounded,
+                            accentColor: AppTheme.secondaryAmber,
+                            onTap: () => context.go('/purchases'),
+                          ),
+                        if (financeSummary != null)
+                          MetricCard(
+                            label: 'Cash & Bank',
+                            value: Formatters.money(
+                              financeSummary.totalCashAndBank,
+                              currency: financeSummary.currency,
+                            ),
+                            subtitle:
+                                'Expenses: ${Formatters.money(financeSummary.totalOperatingExpenses, currency: financeSummary.currency)}',
+                            icon: Icons.account_balance_outlined,
+                            accentColor: AppTheme.successGreen,
+                            onTap: () => context.push('/finance'),
+                          ),
+                        if (dashAnalytics != null)
+                          MetricCard(
+                            label: 'Net Profit (Month)',
+                            value: Formatters.money(
+                              dashAnalytics.netProfit,
+                              currency: dashAnalytics.currency,
+                            ),
+                            subtitle: dashAnalytics.netProfitMarginPct != null
+                                ? 'Margin ${dashAnalytics.netProfitMarginPct!.toStringAsFixed(1)}%'
+                                : 'Tap for reports',
+                            icon: Icons.analytics_outlined,
+                            accentColor: dashAnalytics.netProfit >= Decimal.zero
+                                ? AppTheme.successGreen
+                                : AppTheme.errorRed,
+                            onTap: () => context.push('/analytics'),
+                          ),
                       ],
                     );
                   },
@@ -150,6 +254,30 @@ class DashboardScreen extends ConsumerWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
+                    if (activeBiz.hasPermission('sale:write'))
+                      ActionChip(
+                        avatar: const Icon(Icons.point_of_sale_outlined, size: 18),
+                        label: const Text('New Sale'),
+                        onPressed: () => context.push('/sales/new'),
+                      ),
+                    if (activeBiz.hasPermission('purchase:write'))
+                      ActionChip(
+                        avatar: const Icon(Icons.shopping_bag_outlined, size: 18),
+                        label: const Text('New Purchase'),
+                        onPressed: () => context.push('/purchases/new'),
+                      ),
+                    if (activeBiz.hasPermission('customer:read'))
+                      ActionChip(
+                        avatar: const Icon(Icons.people_outline_rounded, size: 18),
+                        label: const Text('Customers'),
+                        onPressed: () => context.push('/customers'),
+                      ),
+                    if (activeBiz.hasPermission('supplier:read'))
+                      ActionChip(
+                        avatar: const Icon(Icons.local_shipping_outlined, size: 18),
+                        label: const Text('Suppliers'),
+                        onPressed: () => context.push('/suppliers'),
+                      ),
                     if (activeBiz.hasPermission('product:write'))
                       ActionChip(
                         avatar: const Icon(Icons.add_box_outlined, size: 18),
@@ -163,6 +291,11 @@ class DashboardScreen extends ConsumerWidget {
                         onPressed: () => context.push('/inventory/adjust'),
                       ),
                     ActionChip(
+                      avatar: const Icon(Icons.fact_check_outlined, size: 18),
+                      label: const Text('Inventory'),
+                      onPressed: () => context.push('/inventory'),
+                    ),
+                    ActionChip(
                       avatar: const Icon(Icons.category_outlined, size: 18),
                       label: const Text('Categories'),
                       onPressed: () => context.push('/categories'),
@@ -172,6 +305,33 @@ class DashboardScreen extends ConsumerWidget {
                       label: const Text('All Products'),
                       onPressed: () => context.go('/products'),
                     ),
+                    if (activeBiz.hasPermission('membership:read'))
+                      ActionChip(
+                        avatar: const Icon(Icons.group_outlined, size: 18),
+                        label: const Text('Team & Roles'),
+                        onPressed: () => context.push('/team'),
+                      ),
+                    if (canReadFinance)
+                      ActionChip(
+                        avatar: const Icon(
+                          Icons.account_balance_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Finance Hub'),
+                        onPressed: () => context.push('/finance'),
+                      ),
+                    if (canReadAnalytics)
+                      ActionChip(
+                        avatar: const Icon(Icons.analytics_outlined, size: 18),
+                        label: const Text('Reports & P&L'),
+                        onPressed: () => context.push('/analytics'),
+                      ),
+                    if (activeBiz.hasPermission('ai:read'))
+                      ActionChip(
+                        avatar: const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: const Text('AI Assistant'),
+                        onPressed: () => context.push('/ai'),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -185,7 +345,7 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                     ),
                     TextButton(
-                      onPressed: () => context.go('/inventory'),
+                      onPressed: () => context.push('/inventory'),
                       child: const Text('View Ledger'),
                     ),
                   ],

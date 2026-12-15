@@ -67,6 +67,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
       ),
       floatingActionButton: canWrite
           ? FloatingActionButton.extended(
+              heroTag: 'fab_products',
               onPressed: () => context.push('/products/new'),
               icon: const Icon(Icons.add),
               label: const Text('Add Product'),
@@ -174,9 +175,26 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                   onRefresh: () async => ref.invalidate(productsProvider),
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                    itemCount: page.items.length,
+                    itemCount: page.items.length + (page.hasMore ? 1 : 0),
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
+                      if (index == page.items.length) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: OutlinedButton(
+                            onPressed: page.isLoadingMore
+                                ? null
+                                : () => ref
+                                    .read(productsProvider.notifier)
+                                    .loadMore(),
+                            child: Text(
+                              page.isLoadingMore
+                                  ? 'Loading more...'
+                                  : 'Load More (${page.items.length} of ${page.total})',
+                            ),
+                          ),
+                        );
+                      }
                       final product = page.items[index];
                       return Card(
                         child: InkWell(

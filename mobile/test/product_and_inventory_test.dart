@@ -141,8 +141,94 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Confirm in the Review Stock Movement dialog
+      expect(find.text('Review Stock Movement'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+
       // Returns to Product Detail with updated stock (20 + 5 = 25 pcs)
       expect(find.text('25 pcs'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Switching businesses clears previous business products and dashboard state',
+    (WidgetTester tester) async {
+      final authRepo = FakeAuthRepository(initialToken: 'valid-token');
+      final businessRepo = FakeBusinessRepository(
+        seed: [
+          BusinessModel(
+            id: 'biz-1',
+            name: 'Addis Branch',
+            businessType: 'Retail',
+            country: 'Ethiopia',
+            defaultCurrency: 'ETB',
+            allowNegativeStock: false,
+            ownerUserId: 'user-1',
+            isActive: true,
+            roleCode: 'owner',
+            permissions: const [
+              'business:read',
+              'product:read',
+              'inventory:read',
+            ],
+            createdAt: DateTime.utc(2026, 1, 1),
+            updatedAt: DateTime.utc(2026, 1, 1),
+          ),
+          BusinessModel(
+            id: 'biz-2',
+            name: 'Hawassa Branch',
+            businessType: 'Wholesale',
+            country: 'Ethiopia',
+            defaultCurrency: 'ETB',
+            allowNegativeStock: false,
+            ownerUserId: 'user-1',
+            isActive: true,
+            roleCode: 'owner',
+            permissions: const [
+              'business:read',
+              'product:read',
+              'inventory:read',
+            ],
+            createdAt: DateTime.utc(2026, 1, 1),
+            updatedAt: DateTime.utc(2026, 1, 1),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: buildTestOverrides(
+            authRepo: authRepo,
+            businessRepo: businessRepo,
+          ),
+          child: const BizLedgerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Multiple businesses -> lands on Select Business
+      await tester.tap(find.text('Addis Branch'));
+      await tester.pumpAndSettle();
+
+      // Addis Branch has White Teff in Products
+      await tester.tap(find.text('Products'));
+      await tester.pumpAndSettle();
+      expect(find.text('White Teff'), findsOneWidget);
+
+      // Switch to Dashboard -> Business Switcher -> Hawassa Branch
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Addis Branch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hawassa Branch'));
+      await tester.pumpAndSettle();
+
+      // Hawassa Branch has 0 products and never shows Addis Branch's White Teff
+      await tester.tap(find.text('Products'));
+      await tester.pumpAndSettle();
+      expect(find.text('White Teff'), findsNothing);
+      expect(find.text('No products found'), findsOneWidget);
     },
   );
 }

@@ -104,9 +104,36 @@ erDiagram
         numeric_14_2 selling_price
         numeric_14_3 min_stock_threshold
         numeric_14_3 current_stock
+        string image_url
         boolean is_archived
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    business_invitations {
+        uuid id PK
+        uuid business_id FK
+        string email
+        uuid role_id FK
+        string status
+        string token_hash UK
+        uuid invited_by_user_id FK
+        uuid accepted_by_user_id FK
+        timestamptz expires_at
+        timestamptz accepted_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    audit_logs {
+        uuid id PK
+        uuid business_id FK
+        uuid actor_user_id FK
+        string action
+        string target_type
+        uuid target_id
+        text details_json
+        timestamptz created_at
     }
 
     inventory_movements {
@@ -162,6 +189,10 @@ erDiagram
 - **Quantity Convention**: `quantity_delta` is a signed `NUMERIC(14, 3)` (`<> 0`), positive for stock additions (`opening_stock`, `stock_in`, `adjustment_in`, `purchase`, `sale_return`, `transfer_in`) and negative for stock reductions (`stock_out`, `adjustment_out`, `sale`, `purchase_return`, `transfer_out`).
 - Composite FK `(business_id, product_id) -> products(business_id, id)` guarantees tenant consistency; `ON DELETE RESTRICT` blocks deleting products with history; PostgreSQL trigger `trg_inventory_movements_immutable` blocks `UPDATE` and `DELETE`.
 
+### H. `business_invitations` & `audit_logs`
+- **`business_invitations`**: Stores SHA-256 `token_hash` (never raw tokens), target `email`, assigned `role_id`, `expires_at`, `status` (`pending | accepted | revoked | expired`), `invited_by_user_id`, and `accepted_by_user_id`.
+- **`audit_logs`**: Append-only trail recording `membership.invited`, `membership.invitation_accepted`, `membership.invitation_revoked`, `membership.updated`, `membership.removed`, `business.ownership_transferred`, and `business.archived`.
+
 ---
 
 ## 3. Stock Calculation & Monetary Handling Strategy
@@ -207,3 +238,46 @@ Set-Location d:\projects\gashw\BizLedger\backend
 # Roll back one revision (if needed)
 .\.venv\Scripts\alembic.exe downgrade -1
 ```
+
+---
+
+## 7. Phase 2 & Phase 3 Implemented Schema Extension (`0006` – `0008`)
+
+Phase 2 added `customers`, `suppliers`, `sales`, `sale_items`, `sale_payments`, `purchases`, `purchase_items`, and `purchase_payments`.
+Phase 3 (`0007_costing_and_accounting`, `0008_finance_operations`) added Weighted Average Costing (`products.weighted_avg_cost`, `sale_items.unit_cost_snapshot`, `sale_items.cogs_amount`), `sales.due_date`, `purchases.due_date`, payment account linking (`financial_account_id`), double-entry accounting, and operational finance tables with composite tenant FKs and PostgreSQL RLS policies.
+
+```mermaid
+erDiagram
+    businesses ||--o{ chart_of_accounts : defines
+    businesses ||--o{ financial_periods : controls
+    businesses ||--o{ journal_entries : records
+    journal_entries ||--|{ journal_entry_lines : contains
+    chart_of_accounts ||--o{ journal_entry_lines : debits_credits
+    businesses ||--o{ financial_accounts : owns
+    chart_of_accounts ||--o{ financial_accounts : backed_by
+    financial_accounts ||--o{ account_transfers : transfers
+    businesses ||--o{ income_categories : classifies
+    income_categories ||--o{ income_records : categorizes
+    businesses ||--o{ expense_categories : classifies
+    expense_categories ||--o{ expense_records : categorizes
+    expense_records ||--o{ expense_payments : paid_by
+    businesses ||--o{ financial_adjustments : audits
+```
+
+---
+
+## 8. Phase 5 AI Assistant Schema Extension (`0009_ai_assistant`)
+
+Phase 5 added `ai_conversations`, `ai_messages`, and `ai_usage_logs` with `(business_id, user_id)` privacy isolation, composite `(business_id, conversation_id)` foreign key, cascade message cleanup, `SET NULL` telemetry preservation, and PostgreSQL RLS policies.
+
+```mermaid
+erDiagram
+    businesses ||--o{ ai_conversations : scopes
+    users ||--o{ ai_conversations : owns
+    ai_conversations ||--o{ ai_messages : contains
+    businesses ||--o{ ai_usage_logs : tracks
+    users ||--o{ ai_usage_logs : incurs
+    ai_conversations ||--o{ ai_usage_logs : links
+```
+
+

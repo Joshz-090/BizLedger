@@ -69,6 +69,35 @@ def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path, monkeypatch) -> None:
     product_cols = {c["name"] for c in inspector.get_columns("products")}
     assert "image_url" in product_cols
     assert {"business_invitations", "audit_logs"}.issubset(tables)
+    assert {
+        "customers",
+        "suppliers",
+        "sales",
+        "sale_items",
+        "sale_payments",
+        "purchases",
+        "purchase_items",
+        "purchase_payments",
+        "chart_of_accounts",
+        "financial_periods",
+        "journal_entries",
+        "journal_entry_lines",
+        "financial_accounts",
+        "account_transfers",
+        "income_categories",
+        "income_records",
+        "expense_categories",
+        "expense_records",
+        "expense_payments",
+        "financial_adjustments",
+        "ai_conversations",
+        "ai_messages",
+        "ai_usage_logs",
+    }.issubset(tables)
+    assert "weighted_avg_cost" in product_cols
+    assert "due_date" in {c["name"] for c in inspector.get_columns("sales")}
+    assert "cogs_amount" in {c["name"] for c in inspector.get_columns("sale_items")}
+    assert "financial_account_id" in {c["name"] for c in inspector.get_columns("sale_payments")}
 
     # Verify downgrade to 0001 and re-upgrade to head both work cleanly
     command.downgrade(alembic_cfg, "0001_initial_schema")
@@ -304,6 +333,36 @@ def test_invalid_product_unit_and_zero_movement_rejected(db_session: Session) ->
         performed_by_user_id=owner.id,
     )
     db_session.add(zero_movement)
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
+
+
+def test_phase2_cross_business_composite_fk_blocked(db_session: Session) -> None:
+    from app.models import Customer, Sale
+
+    owner = User(
+        auth_user_id=uuid.uuid4(), email="fk_owner@bizledger.et", full_name="Owner"
+    )
+    db_session.add(owner)
+    db_session.flush()
+
+    biz_a = Business(name="Biz A", business_type="Retail", owner_user_id=owner.id)
+    biz_b = Business(name="Biz B", business_type="Retail", owner_user_id=owner.id)
+    db_session.add_all([biz_a, biz_b])
+    db_session.flush()
+
+    cust_b = Customer(business_id=biz_b.id, name="Customer B")
+    db_session.add(cust_b)
+    db_session.commit()
+
+    cross_sale = Sale(
+        business_id=biz_a.id,
+        invoice_number="INV-00001",
+        customer_id=cust_b.id,
+        created_by_user_id=owner.id,
+    )
+    db_session.add(cross_sale)
     with pytest.raises(IntegrityError):
         db_session.flush()
     db_session.rollback()

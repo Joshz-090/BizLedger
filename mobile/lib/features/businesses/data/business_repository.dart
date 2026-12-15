@@ -189,8 +189,8 @@ class RemoteBusinessRepository implements BusinessRepository {
     final json = await _api.patch(
       '/businesses/$businessId/memberships/$membershipId',
       data: {
-        if (roleCode != null) 'role_code': roleCode,
-        if (status != null) 'status': status,
+        'role_code': ?roleCode,
+        'status': ?status,
       },
     ) as Map<String, dynamic>;
     return MembershipModel.fromJson(json['data'] as Map<String, dynamic>);

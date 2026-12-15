@@ -20,6 +20,11 @@ class BusinessSelectionScreen extends ConsumerWidget {
         title: const Text('Select Business'),
         actions: [
           IconButton(
+            tooltip: 'Invitations',
+            onPressed: () => context.push('/invitations'),
+            icon: const Icon(Icons.mail_outline_rounded),
+          ),
+          IconButton(
             tooltip: 'Create Business',
             onPressed: () => context.push('/businesses/create'),
             icon: const Icon(Icons.add_business_outlined),

@@ -66,7 +66,7 @@ class RemoteCategoryRepository implements CategoryRepository {
         'name': name.trim(),
         if (description != null && description.trim().isNotEmpty)
           'description': description.trim(),
-        if (parentCategoryId != null) 'parent_category_id': parentCategoryId,
+        'parent_category_id': ?parentCategoryId,
       },
     ) as Map<String, dynamic>;
     return CategoryModel.fromJson(json['data'] as Map<String, dynamic>);

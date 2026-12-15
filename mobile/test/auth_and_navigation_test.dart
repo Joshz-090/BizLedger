@@ -78,7 +78,7 @@ void main() {
 
       // Auto-selects the single business and opens Dashboard with real metrics
       expect(find.text('Addis Spice Mart'), findsOneWidget);
-      expect(find.text('Total Products'), findsOneWidget);
+      expect(find.text('Active Products'), findsOneWidget);
       expect(find.text('Low-Stock Items'), findsOneWidget);
     },
   );

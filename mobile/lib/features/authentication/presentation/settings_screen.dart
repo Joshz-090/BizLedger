@@ -99,6 +99,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   if (activeBiz.hasPermission('business:update')) ...[
                     const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.edit_note_rounded),
+                      title: const Text('Edit Business Details'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/businesses/active/edit'),
+                    ),
+                    const Divider(height: 1),
                     SwitchListTile(
                       secondary: const Icon(Icons.rule_folder_outlined),
                       title: const Text('Allow Negative Stock'),
@@ -109,6 +116,70 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onChanged: _updatingPolicy ? null : _toggleNegativeStock,
                     ),
                   ],
+                  if (activeBiz.hasPermission('membership:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.group_outlined),
+                      title: const Text('Team & Roles'),
+                      subtitle: const Text('Manage members, invitations, and audit logs'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/team'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('customer:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.people_outline_rounded),
+                      title: const Text('Customers'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/customers'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('supplier:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.local_shipping_outlined),
+                      title: const Text('Suppliers'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/suppliers'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('inventory:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.fact_check_outlined),
+                      title: const Text('Inventory Ledger'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/inventory'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('finance:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.account_balance_outlined),
+                      title: const Text('Financial Management'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/finance'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('analytics:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.analytics_outlined),
+                      title: const Text('Reports & Analytics'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/analytics'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('ai:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.auto_awesome_outlined),
+                      title: const Text('AI Business Assistant'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/ai'),
+                    ),
+                  ],
                 ] else
                   ListTile(
                     leading: const Icon(Icons.storefront_outlined),
@@ -116,6 +187,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/businesses/select'),
                   ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.mail_outline_rounded),
+                  title: const Text('My Business Invitations'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/invitations'),
+                ),
               ],
             ),
           ),

@@ -55,7 +55,7 @@ class Settings(BaseSettings):
 
     # AI Assistant (Backend-only; NEVER expose AI_API_KEY to mobile clients)
     ai_provider: str = "gemini"
-    ai_model: str = "gemini-2.5-flash"
+    ai_model: str = "gemini-3.5-flash-lite"
     ai_api_key: str = ""
     ai_base_url: str | None = None
     ai_max_tokens: int = 1200
@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     ai_user_rate_limit_per_minute: int = 20
     ai_daily_token_limit_per_business: int = 100000
     ai_cache_ttl_seconds: int = 60
+
+    # Phase 7 Integrations & Phase 8 Production Security / Monitoring
+    integration_encryption_key: str = ""
+    api_rate_limit_per_minute: int = 120
+    max_upload_bytes: int = 2_097_152  # 2 MB
+    enable_security_headers: bool = True
+    backup_dir: str = "backups"
+    backup_retention_days: int = 30
 
     @field_validator("cors_origins", mode="before")
     @classmethod

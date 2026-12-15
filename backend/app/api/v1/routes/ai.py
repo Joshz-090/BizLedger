@@ -13,6 +13,7 @@ from app.ai.conversation_service import (
     to_message_response,
 )
 from app.ai.orchestrator import AIOrchestrator
+from app.ai.proposal_service import AIProposalService
 from app.ai.usage_service import AIUsageService
 from app.api.dependencies import get_current_user, require_permission
 from app.core.config import Settings, get_settings
@@ -21,6 +22,9 @@ from app.database.session import get_db
 from app.models.user import User
 from app.permissions.guard import BusinessContext, require_business_permission
 from app.schemas.ai import (
+    AIActionProposalCreateRequest,
+    AIActionProposalRejectRequest,
+    AIActionProposalResponse,
     AIChatTurnResponse,
     AIConversationCreateRequest,
     AIConversationDetailResponse,
@@ -477,3 +481,98 @@ def get_ai_suggestions_alias(
         permission="ai:read",
     )
     return ApiResponse(data=AIContextService.get_suggestions(ctx))
+
+
+# ---------------------------------------------------------------------------
+# Phase 6 Agentic AI Action Proposals & Execution History
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/businesses/{business_id}/ai/proposals",
+    response_model=ApiResponse[list[AIActionProposalResponse]],
+)
+def list_ai_proposals(
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    context: BusinessContext = Depends(require_permission("ai:read")),
+) -> ApiResponse[list[AIActionProposalResponse]]:
+    return ApiResponse(
+        data=AIProposalService.list_proposals(
+            db, business_id=context.business.id, status_filter=status_filter, limit=limit
+        )
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/ai/proposals",
+    response_model=ApiResponse[AIActionProposalResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_ai_proposal(
+    payload: AIActionProposalCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    context: BusinessContext = Depends(require_permission("ai:propose")),
+) -> ApiResponse[AIActionProposalResponse]:
+    return ApiResponse(
+        data=AIProposalService.create_proposal(
+            db, context=context, actor=current_user, payload=payload
+        )
+    )
+
+
+@router.get(
+    "/businesses/{business_id}/ai/proposals/{proposal_id}",
+    response_model=ApiResponse[AIActionProposalResponse],
+)
+def get_ai_proposal(
+    proposal_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    context: BusinessContext = Depends(require_permission("ai:read")),
+) -> ApiResponse[AIActionProposalResponse]:
+    return ApiResponse(
+        data=AIProposalService.get_proposal(
+            db, business_id=context.business.id, proposal_id=proposal_id
+        )
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/ai/proposals/{proposal_id}/approve",
+    response_model=ApiResponse[AIActionProposalResponse],
+)
+def approve_ai_proposal(
+    proposal_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    context: BusinessContext = Depends(require_permission("ai:approve")),
+) -> ApiResponse[AIActionProposalResponse]:
+    return ApiResponse(
+        data=AIProposalService.approve_and_execute(
+            db, context=context, actor=current_user, proposal_id=proposal_id
+        )
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/ai/proposals/{proposal_id}/reject",
+    response_model=ApiResponse[AIActionProposalResponse],
+)
+def reject_ai_proposal(
+    proposal_id: uuid.UUID,
+    payload: AIActionProposalRejectRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    context: BusinessContext = Depends(require_permission("ai:approve")),
+) -> ApiResponse[AIActionProposalResponse]:
+    return ApiResponse(
+        data=AIProposalService.reject_proposal(
+            db,
+            context=context,
+            actor=current_user,
+            proposal_id=proposal_id,
+            reason=payload.reason,
+        )
+    )

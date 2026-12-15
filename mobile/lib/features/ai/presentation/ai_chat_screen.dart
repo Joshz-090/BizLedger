@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
 import 'package:bizledger/core/widgets/biz_markdown.dart';
@@ -73,6 +74,9 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
       ref.invalidate(aiMessagesProvider(widget.conversationId));
       ref.invalidate(aiConversationsProvider);
       ref.invalidate(aiUsageProvider);
+      if (mounted) {
+        ref.invalidate(aiProposalsProvider);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollCtrl.hasClients) {
           _scrollCtrl.animateTo(
@@ -304,6 +308,19 @@ class _MessageBubble extends StatelessWidget {
               Text(message.content, style: TextStyle(color: fg))
             else
               BizMarkdownText(data: message.content, textColor: fg),
+            if (!isUser &&
+                (message.structuredData?['proposals'] as List?)?.isNotEmpty ==
+                    true) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                ),
+                onPressed: () => context.push('/ai/proposals'),
+                icon: const Icon(Icons.approval_outlined, size: 16),
+                label: const Text('Review Action Proposal'),
+              ),
+            ],
             if (!isUser) ...[
               const SizedBox(height: 8),
               Row(

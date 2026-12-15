@@ -68,6 +68,11 @@ class DashboardScreen extends ConsumerWidget {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => context.push('/notifications'),
+            icon: const Icon(Icons.notifications_outlined),
+          ),
           if (activeBiz.hasPermission('ai:read'))
             IconButton(
               tooltip: 'AI Business Assistant',
@@ -332,6 +337,23 @@ class DashboardScreen extends ConsumerWidget {
                         label: const Text('AI Assistant'),
                         onPressed: () => context.push('/ai'),
                       ),
+                    if (activeBiz.hasPermission('sms:read'))
+                      ActionChip(
+                        avatar: const Icon(Icons.sms_outlined, size: 18),
+                        label: const Text('SMS Intel'),
+                        onPressed: () => context.push('/sms'),
+                      ),
+                    if (activeBiz.hasPermission('integrations:read'))
+                      ActionChip(
+                        avatar: const Icon(Icons.hub_outlined, size: 18),
+                        label: const Text('Integrations'),
+                        onPressed: () => context.push('/integrations'),
+                      ),
+                    ActionChip(
+                      avatar: const Icon(Icons.cloud_sync_outlined, size: 18),
+                      label: const Text('Offline Sync'),
+                      onPressed: () => context.push('/offline'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 24),

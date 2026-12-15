@@ -12,7 +12,9 @@ from app.api.v1.routes import (
     customers,
     finance,
     health,
+    integrations,
     inventory,
+    notifications,
     invitations,
     products,
     purchases,
@@ -36,3 +38,5 @@ api_router.include_router(accounting.router)
 api_router.include_router(finance.router)
 api_router.include_router(analytics.router)
 api_router.include_router(ai.router)
+api_router.include_router(integrations.router)
+api_router.include_router(notifications.router)

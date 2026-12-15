@@ -120,3 +120,58 @@ class AIUsageSummaryResponse(BaseModel):
     rate_limit_per_minute: int
     estimated_cost_usd_today: Decimal
     total_tokens_all_time: int
+
+
+AIProposalActionType = Literal["stock_adjustment", "expense_draft", "purchase_draft"]
+AIProposalRiskLevel = Literal["low", "medium", "high"]
+AIProposalStatus = Literal["pending", "approved", "rejected", "executed", "failed"]
+
+
+class AIActionProposalCreateRequest(BaseModel):
+    action_type: AIProposalActionType
+    title: str | None = Field(default=None, max_length=180)
+    rationale: str = Field(min_length=3, max_length=2000)
+    risk_level: AIProposalRiskLevel = "medium"
+    conversation_id: uuid.UUID | None = None
+    idempotency_key: str | None = Field(default=None, max_length=120)
+    payload: dict[str, Any]
+
+
+class AIActionProposalRejectRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class AIExecutionHistoryResponse(BaseModel):
+    id: uuid.UUID
+    proposal_id: uuid.UUID
+    executed_by_user_id: uuid.UUID
+    action_type: str
+    status: str
+    request_snapshot: dict[str, Any] = Field(default_factory=dict)
+    result_data: dict[str, Any] | None = None
+    error_message: str | None = None
+    created_at: datetime
+
+
+class AIActionProposalResponse(BaseModel):
+    id: uuid.UUID
+    business_id: uuid.UUID
+    conversation_id: uuid.UUID | None = None
+    requested_by_user_id: uuid.UUID
+    approved_by_user_id: uuid.UUID | None = None
+    action_type: str
+    title: str
+    rationale: str
+    risk_level: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    preview: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    rejection_reason: str | None = None
+    result_summary: str | None = None
+    result_reference_type: str | None = None
+    result_reference_id: str | None = None
+    approved_at: datetime | None = None
+    executed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    executions: list[AIExecutionHistoryResponse] = Field(default_factory=list)

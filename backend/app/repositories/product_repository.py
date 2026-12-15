@@ -28,7 +28,7 @@ class ProductRepository:
             )
         )
         if for_update:
-            stmt = stmt.with_for_update()
+            stmt = stmt.with_for_update(of=Product)
         return db.scalar(stmt)
 
     @staticmethod

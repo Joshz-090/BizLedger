@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_current_user
 from app.core.config import Settings, get_settings
+from app.core.monitoring import get_runtime_metrics
 from app.database.session import check_database_health, get_db
 from app.schemas.common import ApiResponse, HealthResponse
 
@@ -63,3 +65,11 @@ def database_health_check(
                 },
             },
         )
+
+
+@router.get("/health/metrics")
+def runtime_metrics(
+    _current_user=Depends(get_current_user),
+) -> ApiResponse[dict[str, object]]:
+    """Authenticated operational metrics for latency, error rates, and rate-limiting."""
+    return ApiResponse(data=get_runtime_metrics())

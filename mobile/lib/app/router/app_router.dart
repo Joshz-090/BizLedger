@@ -42,7 +42,12 @@ import 'package:bizledger/features/suppliers/presentation/supplier_form_screen.d
 import 'package:bizledger/features/suppliers/presentation/supplier_list_screen.dart';
 import 'package:bizledger/features/ai/presentation/ai_assistant_home_screen.dart';
 import 'package:bizledger/features/ai/presentation/ai_chat_screen.dart';
+import 'package:bizledger/features/ai/presentation/ai_proposals_screen.dart';
 import 'package:bizledger/features/ai/presentation/ai_settings_screen.dart';
+import 'package:bizledger/features/integrations/presentation/smart_integrations_screen.dart';
+import 'package:bizledger/features/integrations/presentation/sms_intelligence_screen.dart';
+import 'package:bizledger/features/notifications/presentation/notifications_screen.dart';
+import 'package:bizledger/features/offline/presentation/offline_sync_screen.dart';
 import 'package:bizledger/features/analytics/presentation/analytics_hub_screen.dart';
 import 'package:bizledger/features/analytics/presentation/profit_and_loss_screen.dart';
 import 'package:bizledger/features/analytics/presentation/report_detail_screens.dart';
@@ -108,7 +113,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           loc.startsWith('/purchases') ||
           loc.startsWith('/finance') ||
           loc.startsWith('/analytics') ||
-          loc.startsWith('/ai');
+          loc.startsWith('/ai') ||
+          loc.startsWith('/sms') ||
+          loc.startsWith('/integrations') ||
+          loc.startsWith('/notifications') ||
+          loc.startsWith('/offline');
 
       if (requiresBusiness && biz.activeBusiness == null) {
         if (biz.hasLoaded && biz.businesses.isEmpty) {
@@ -339,11 +348,31 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const AISettingsScreen(),
       ),
       GoRoute(
+        path: '/ai/proposals',
+        builder: (_, _) => const AIProposalsScreen(),
+      ),
+      GoRoute(
         path: '/ai/chat/:conversationId',
         builder: (_, state) => AIChatScreen(
           conversationId: state.pathParameters['conversationId']!,
           initialPrompt: state.uri.queryParameters['prompt'],
         ),
+      ),
+      GoRoute(
+        path: '/sms',
+        builder: (_, _) => const SmsIntelligenceScreen(),
+      ),
+      GoRoute(
+        path: '/integrations',
+        builder: (_, _) => const SmartIntegrationsScreen(),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (_, _) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/offline',
+        builder: (_, _) => const OfflineSyncScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, navigationShell) =>

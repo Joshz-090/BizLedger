@@ -93,4 +93,35 @@ Mounted at `/businesses/{business_id}/ai/...` (with `/ai/...` aliases accepting 
 - `GET /businesses/{business_id}/ai/insights` — Evidence-based advisory business findings & recommendations.
 - `GET /ai/usage` — Active provider/model status, daily token consumption, and rate-limit quota.
 
+## Phase 6 Agentic AI Action Proposals & Execution (`ai:propose`, `ai:approve`)
+
+- `GET /businesses/{business_id}/ai/proposals` (`ai:read`) — List AI action proposals (`status` filter: `pending`, `executed`, `rejected`, `failed`).
+- `POST /businesses/{business_id}/ai/proposals` (`ai:propose`) — Validate and stage a pending proposal (`stock_adjustment`, `expense_draft`, or `purchase_draft`) with impact preview and `approval_request` notification.
+- `GET /businesses/{business_id}/ai/proposals/{proposal_id}` (`ai:read`) — Fetch proposal details & immutable `AIExecutionHistory`.
+- `POST /businesses/{business_id}/ai/proposals/{proposal_id}/approve` (`ai:approve` + domain write permission) — Human confirmation executing once via `InventoryService`, `FinanceService`, or `PurchaseService` with idempotency, `AuditLog`, and execution history.
+- `POST /businesses/{business_id}/ai/proposals/{proposal_id}/reject` (`ai:approve`) — Reject pending proposal with optional reason.
+
+## Phase 7 SMS Intelligence & Smart Integrations (`sms:*`, `integrations:*`)
+
+- `GET /businesses/{business_id}/sms-intelligence/sources` (`sms:read`) & `PATCH .../sources/{source_type}` (`sms:process`) — Manage opt-in consent, privacy retention, and OTP filtering per input method (`manual_paste`, `share_sheet`, `csv_import`, `provider_webhook`).
+- `POST /businesses/{business_id}/sms-intelligence/messages` (`sms:process`) — Filter OTPs locally, extract Ethiopian bank/mobile money fields deterministically (Telebirr, CBE, Amole, Awash, Chapa, COOP), detect duplicates, and generate match candidates.
+- `GET /businesses/{business_id}/sms-intelligence/candidates` & `GET .../candidates/{candidate_id}` (`sms:read`) — Review pending/confirmed/rejected candidates.
+- `POST /businesses/{business_id}/sms-intelligence/candidates/{candidate_id}/confirm` (`sms:confirm`) & `POST .../reject` (`sms:process`) — Confirm candidate into audited customer payment, supplier payment, income, expense, transfer, or fee, or reject with reason.
+- `POST /businesses/{business_id}/sms-intelligence/purge-expired` (`sms:process`) — Purge expired raw message content per retention policy.
+- `GET /integrations/providers` — List available integration provider definitions & capability/limitation metadata.
+- `GET /PUT /businesses/{business_id}/integrations` & `POST .../integrations/{provider_code}/test` (`integrations:read`, `integrations:manage`) — Configure Fernet-encrypted sandbox/provider settings & test connection.
+- `POST /businesses/{business_id}/integrations/webhooks/{provider_code}` — Verify `X-BizLedger-Signature` HMAC-SHA256 webhook signature and enqueue deduplicated transaction candidate.
+- `POST /businesses/{business_id}/integrations/csv/import` (`integrations:manage`) & `GET .../integrations/csv/export` (`integrations:read`) — Import bank/mobile-money CSV rows into SMS candidates and export reconciled CSV statements.
+- `GET /businesses/{business_id}/integrations/sync-logs` (`integrations:read`) — Inspect integration sync/webhook/CSV audit history.
+
+## Phase 8 Notifications, Monitoring & Production Readiness (`business:read`)
+
+- `GET /health`, `GET /api/v1/health`, `GET /api/v1/health/db` — Public liveness and strict DB readiness probes.
+- `GET /api/v1/health/metrics` (authenticated) — Uptime seconds, `requests_total`, `errors_4xx`, `errors_5xx`, `slow_requests_1s`, `rate_limited_total`.
+- `GET /businesses/{business_id}/notifications` (`unread_only`, `limit`) — Permission-filtered alerts (`low_stock`, `customer_debt`, `supplier_payable`, `sync_failure`, `system_alert`, etc.).
+- `POST /businesses/{business_id}/notifications/scan` — Run deduplicated low-stock and overdue AR/AP alert scan for the business.
+- `POST /businesses/{business_id}/notifications/sync-failure` — Log mobile offline sync conflict/failure notice.
+- `PATCH /businesses/{business_id}/notifications/{notification_id}/read` & `POST .../read-all` — Mark one or all notifications read.
+- `GET /businesses/{business_id}/notifications/preferences` & `PATCH .../preferences/{category}` — Configure in-app, push, and email notification preferences per category.
+
 

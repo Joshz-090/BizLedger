@@ -11,6 +11,9 @@ import 'package:bizledger/features/sales/presentation/sale_controller.dart';
 import 'package:bizledger/features/suppliers/presentation/supplier_controller.dart';
 import 'package:bizledger/features/analytics/presentation/analytics_controller.dart';
 import 'package:bizledger/features/finance/presentation/finance_controller.dart';
+import 'package:bizledger/features/ai/presentation/ai_controller.dart';
+import 'package:bizledger/features/integrations/presentation/integration_controller.dart';
+import 'package:bizledger/features/notifications/presentation/notification_controller.dart';
 
 class BusinessState {
   const BusinessState({
@@ -60,6 +63,9 @@ class BusinessController extends Notifier<BusinessState> {
     ref.read(purchaseFilterProvider.notifier).reset();
     ref.read(expensePaymentFilterProvider.notifier).state = null;
     ref.read(analyticsWindowProvider.notifier).reset();
+    ref.read(smsCandidateFilterProvider.notifier).state = 'pending';
+    ref.read(notificationsUnreadOnlyProvider.notifier).state = false;
+    ref.read(aiProposalFilterProvider.notifier).state = null;
   }
 
   Future<void> loadBusinesses() async {

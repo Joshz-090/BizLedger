@@ -6,7 +6,13 @@ from app.models.accounting import (
     JournalEntry,
     JournalEntryLine,
 )
-from app.models.ai import AIConversation, AIMessage, AIUsageLog
+from app.models.ai import (
+    AIActionProposal,
+    AIConversation,
+    AIExecutionHistory,
+    AIMessage,
+    AIUsageLog,
+)
 from app.models.business import (
     AuditLog,
     Business,
@@ -28,18 +34,32 @@ from app.models.finance import (
     IncomeRecord,
 )
 from app.models.inventory import InventoryMovement
+from app.models.notifications import Notification, NotificationPreference
+from app.models.integrations import (
+    BusinessIntegration,
+    IntegrationEvent,
+    IntegrationProvider,
+    IntegrationSyncLog,
+    SmsProcessingSource,
+    TransactionDetectionResult,
+    TransactionMatchSuggestion,
+    TransactionMessageCandidate,
+)
 from app.models.partners import Customer, Supplier
 from app.models.purchases import Purchase, PurchaseItem, PurchasePayment
 from app.models.sales import Sale, SaleItem, SalePayment
 from app.models.user import User
 
 __all__ = [
+    "AIActionProposal",
     "AIConversation",
+    "AIExecutionHistory",
     "AIMessage",
     "AIUsageLog",
     "AccountTransfer",
     "AuditLog",
     "Business",
+    "BusinessIntegration",
     "BusinessInvitation",
     "BusinessMembership",
     "ChartOfAccount",
@@ -52,9 +72,14 @@ __all__ = [
     "FinancialPeriod",
     "IncomeCategory",
     "IncomeRecord",
+    "IntegrationEvent",
+    "IntegrationProvider",
+    "IntegrationSyncLog",
     "InventoryMovement",
     "JournalEntry",
     "JournalEntryLine",
+    "Notification",
+    "NotificationPreference",
     "Permission",
     "Product",
     "ProductCategory",
@@ -65,7 +90,11 @@ __all__ = [
     "Sale",
     "SaleItem",
     "SalePayment",
+    "SmsProcessingSource",
     "Supplier",
+    "TransactionDetectionResult",
+    "TransactionMatchSuggestion",
+    "TransactionMessageCandidate",
     "User",
     "role_permissions",
 ]

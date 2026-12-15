@@ -138,7 +138,7 @@ class MetricCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
@@ -160,7 +160,8 @@ class MetricCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Flexible(
+              SizedBox(
+                width: double.infinity,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,

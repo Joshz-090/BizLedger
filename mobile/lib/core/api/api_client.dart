@@ -75,6 +75,13 @@ class ApiClient {
     return _send(() => _dio.patch<dynamic>(path, data: data));
   }
 
+  Future<dynamic> put(
+    String path, {
+    Object? data,
+  }) async {
+    return _send(() => _dio.put<dynamic>(path, data: data));
+  }
+
   Future<dynamic> delete(String path) async {
     return _send(() => _dio.delete<dynamic>(path));
   }

@@ -771,7 +771,7 @@ class FinanceService:
                 IncomeRecord.id == income_id,
                 IncomeRecord.business_id == business.id,
             )
-            .with_for_update()
+            .with_for_update(of=IncomeRecord)
         )
         if rec is None:
             raise NotFoundError("Income record not found")
@@ -1256,7 +1256,7 @@ class FinanceService:
                 ExpenseRecord.id == expense_id,
                 ExpenseRecord.business_id == business.id,
             )
-            .with_for_update()
+            .with_for_update(of=ExpenseRecord)
         )
         if exp is None:
             raise NotFoundError("Expense record not found")
@@ -1371,7 +1371,7 @@ class FinanceService:
                 ExpenseRecord.id == expense_id,
                 ExpenseRecord.business_id == business.id,
             )
-            .with_for_update()
+            .with_for_update(of=ExpenseRecord)
         )
         if exp is None:
             raise NotFoundError("Expense record not found")

@@ -33,7 +33,7 @@ class SaleRepository:
             .where(Sale.id == sale_id, Sale.business_id == business_id)
         )
         if for_update:
-            stmt = stmt.with_for_update()
+            stmt = stmt.with_for_update(of=Sale)
         return db.scalar(stmt)
 
     @staticmethod

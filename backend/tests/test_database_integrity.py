@@ -93,6 +93,16 @@ def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path, monkeypatch) -> None:
         "ai_conversations",
         "ai_messages",
         "ai_usage_logs",
+        "sms_processing_sources",
+        "transaction_message_candidates",
+        "transaction_detection_results",
+        "transaction_match_suggestions",
+        "integration_providers",
+        "business_integrations",
+        "integration_events",
+        "integration_sync_logs",
+        "notifications",
+        "notification_preferences",
     }.issubset(tables)
     assert "weighted_avg_cost" in product_cols
     assert "due_date" in {c["name"] for c in inspector.get_columns("sales")}

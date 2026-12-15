@@ -180,6 +180,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onTap: () => context.push('/ai'),
                     ),
                   ],
+                  if (activeBiz.hasPermission('sms:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.sms_outlined),
+                      title: const Text('SMS Transaction Intelligence'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/sms'),
+                    ),
+                  ],
+                  if (activeBiz.hasPermission('integrations:read')) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.hub_outlined),
+                      title: const Text('Smart Integrations & CSV'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/integrations'),
+                    ),
+                  ],
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: const Text('Notifications & Alert Rules'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/notifications'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.cloud_sync_outlined),
+                    title: const Text('Offline & Sync Center'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/offline'),
+                  ),
                 ] else
                   ListTile(
                     leading: const Icon(Icons.storefront_outlined),

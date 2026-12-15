@@ -28,6 +28,19 @@ abstract class AIRepository {
   Future<List<AISuggestionModel>> getSuggestions(String businessId);
   Future<AIInsightsResponseModel> getInsights(String businessId);
   Future<AIUsageSummaryModel> getUsage(String businessId);
+  Future<List<AIActionProposalModel>> listProposals(
+    String businessId, {
+    String? status,
+  });
+  Future<AIActionProposalModel> approveProposal(
+    String businessId,
+    String proposalId,
+  );
+  Future<AIActionProposalModel> rejectProposal(
+    String businessId,
+    String proposalId, {
+    String? reason,
+  });
 }
 
 class RemoteAIRepository implements AIRepository {
@@ -133,6 +146,51 @@ class RemoteAIRepository implements AIRepository {
         await _api.get('/businesses/$businessId/ai/usage')
             as Map<String, dynamic>;
     return AIUsageSummaryModel.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<List<AIActionProposalModel>> listProposals(
+    String businessId, {
+    String? status,
+  }) async {
+    final json = await _api.get(
+      '/businesses/$businessId/ai/proposals',
+      queryParameters: {
+        'status': ?status,
+      },
+    ) as Map<String, dynamic>;
+    final list = json['data'] as List<dynamic>;
+    return list
+        .map((e) => AIActionProposalModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<AIActionProposalModel> approveProposal(
+    String businessId,
+    String proposalId,
+  ) async {
+    final json = await _api.post(
+      '/businesses/$businessId/ai/proposals/$proposalId/approve',
+    ) as Map<String, dynamic>;
+    return AIActionProposalModel.fromJson(
+      json['data'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<AIActionProposalModel> rejectProposal(
+    String businessId,
+    String proposalId, {
+    String? reason,
+  }) async {
+    final json = await _api.post(
+      '/businesses/$businessId/ai/proposals/$proposalId/reject',
+      data: {'reason': ?reason},
+    ) as Map<String, dynamic>;
+    return AIActionProposalModel.fromJson(
+      json['data'] as Map<String, dynamic>,
+    );
   }
 }
 

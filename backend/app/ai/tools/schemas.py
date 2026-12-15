@@ -1,7 +1,8 @@
 """Strict Pydantic input schemas for Phase 5 read-only Business Intelligence tools."""
 
 from datetime import date
-from typing import Literal
+from decimal import Decimal
+from typing import Any, Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -63,3 +64,14 @@ class EmptyFilterInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     limit: int = Field(default=15, ge=1, le=20)
+
+
+class ProposeBusinessActionToolInput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    action_type: Literal["stock_adjustment", "expense_draft", "purchase_draft"]
+    title: str | None = Field(default=None, max_length=180)
+    rationale: str = Field(min_length=3, max_length=2000)
+    risk_level: Literal["low", "medium", "high"] = "medium"
+    payload: dict[str, Any]
+    idempotency_key: str | None = Field(default=None, max_length=120)

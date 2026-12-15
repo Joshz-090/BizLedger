@@ -45,3 +45,14 @@ final aiMessagesProvider =
           .read(aiRepositoryProvider)
           .listMessages(biz.id, conversationId);
     });
+
+final aiProposalFilterProvider = StateProvider<String?>((ref) => null);
+
+final aiProposalsProvider = FutureProvider<List<AIActionProposalModel>>((
+  ref,
+) async {
+  final biz = ref.watch(activeBusinessProvider);
+  if (biz == null) return const [];
+  final status = ref.watch(aiProposalFilterProvider);
+  return ref.read(aiRepositoryProvider).listProposals(biz.id, status: status);
+});

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import json
 from typing import Any
+import uuid
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
@@ -17,9 +18,12 @@ from app.ai.tools.schemas import (
     EmptyFilterInput,
     PeriodToolInput,
     ProductHistoryToolInput,
+    ProposeBusinessActionToolInput,
     RankedPeriodToolInput,
     SupplierDebtToolInput,
 )
+from app.models.user import User
+from app.schemas.ai import AIActionProposalCreateRequest
 from app.core.exceptions import AuthorizationError, NotFoundError, ValidationDomainError
 from app.models.catalog import Product
 from app.models.partners import Customer, Supplier
@@ -742,6 +746,8 @@ AI_TOOL_REGISTRY: tuple[RegisteredAITool, ...] = (
     RegisteredAITool("analyze_expense_trends", "Analyze expense growth and category concentration.", ("analytics:read",), PeriodToolInput, _analyze_expense_trends),
     RegisteredAITool("analyze_product_performance", "Inspect fast-moving, slow-moving, and low-stock products.", ("analytics:read",), PeriodToolInput, _analyze_product_performance),
     RegisteredAITool("identify_business_anomalies", "Detect inventory risks, expense spikes, revenue drops, overdue debts, and incomplete cost data.", ("analytics:read",), PeriodToolInput, _identify_business_anomalies),
+    # Phase 6 Proposal Tool (stages pending human-confirmed proposal only; never executes immediately)
+    RegisteredAITool("propose_business_action", "Propose a controlled business action (stock_adjustment, expense_draft, or purchase_draft) awaiting human approval.", ("ai:propose",), ProposeBusinessActionToolInput, lambda *_a: {}),
 )
 
 _TOOL_BY_NAME: dict[str, RegisteredAITool] = {t.name: t for t in AI_TOOL_REGISTRY}
@@ -761,8 +767,11 @@ def execute_ai_tool(
     context: BusinessContext,
     tool_name: str,
     raw_arguments: dict[str, Any] | None,
+    *,
+    actor: User | None = None,
+    conversation_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    """Validate permissions, inputs, and tenant scope before running a read-only business tool."""
+    """Validate permissions, inputs, and tenant scope before running a business tool."""
     tool = _TOOL_BY_NAME.get(tool_name)
     if tool is None:
         raise ValidationDomainError(f"Unknown AI tool: {tool_name}")
@@ -783,5 +792,27 @@ def execute_ai_tool(
         raise ValidationDomainError(
             f"Invalid arguments for tool {tool_name}", details=json.loads(exc.json())
         ) from exc
+
+    if tool_name == "propose_business_action":
+        if actor is None:
+            raise ValidationDomainError("Authenticated actor required to create AI proposals")
+        from app.ai.proposal_service import AIProposalService
+
+        assert isinstance(parsed_input, ProposeBusinessActionToolInput)
+        created = AIProposalService.create_proposal(
+            db,
+            context=context,
+            actor=actor,
+            payload=AIActionProposalCreateRequest(
+                action_type=parsed_input.action_type,
+                title=parsed_input.title,
+                rationale=parsed_input.rationale,
+                risk_level=parsed_input.risk_level,
+                conversation_id=conversation_id,
+                idempotency_key=parsed_input.idempotency_key,
+                payload=parsed_input.payload,
+            ),
+        )
+        return _dump(created)
 
     return tool.handler(db, context, parsed_input)

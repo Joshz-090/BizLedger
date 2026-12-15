@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: bizledger-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: APP_SECRET_KEY
+        generateValue: true
+  - type: cron
+    name: bizledger-monitor-worker
+    runtime: python
+    rootDir: backend
+    schedule: "0 */6 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.workers.monitor_worker --once
+    envVars:
+      - key: DATABASE_URL
+        sync: false

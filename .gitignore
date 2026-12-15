@@ -5,6 +5,11 @@
 mobile/env.json
 *.pem
 *.key
+*.jks
+mobile/android/key.properties
+backend/backups/
+backups/
+*.dump
 
 # Python
 __pycache__/

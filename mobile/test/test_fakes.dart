@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:bizledger/core/offline/offline_store.dart';
 import 'package:bizledger/core/storage/secure_storage_service.dart';
 import 'package:bizledger/features/authentication/data/auth_repository.dart';
 import 'package:bizledger/features/authentication/domain/user_profile.dart';
@@ -27,6 +28,10 @@ import 'package:bizledger/features/finance/data/finance_repository.dart';
 import 'package:bizledger/features/finance/domain/finance_model.dart';
 import 'package:bizledger/features/ai/data/ai_repository.dart';
 import 'package:bizledger/features/ai/domain/ai_model.dart';
+import 'package:bizledger/features/integrations/data/integration_repository.dart';
+import 'package:bizledger/features/integrations/domain/integration_model.dart';
+import 'package:bizledger/features/notifications/data/notification_repository.dart';
+import 'package:bizledger/features/notifications/domain/notification_model.dart';
 
 class InMemorySecureStorageService extends SecureStorageService {
   final Map<String, String> _map = {};
@@ -1331,8 +1336,27 @@ class FakeFinanceRepository implements FinanceRepository {
   Future<ExpenseRecordModel> createExpense(
     String businessId,
     Map<String, dynamic> body,
-  ) async =>
-      expenses.first;
+  ) async {
+    final amt = Decimal.tryParse('${body['amount'] ?? 0}') ?? Decimal.zero;
+    final paid = body['is_paid'] == true ? amt : Decimal.zero;
+    final rec = ExpenseRecordModel(
+      id: 'exp-${expenses.length + 1}',
+      referenceNumber: 'EXP-${(expenses.length + 1).toString().padLeft(5, '0')}',
+      categoryId: '${body['category_id'] ?? 'exp-cat-1'}',
+      categoryName: 'Rent',
+      description: '${body['description'] ?? 'Expense'}',
+      amount: amt,
+      amountPaid: paid,
+      outstandingAmount: amt - paid,
+      currency: 'ETB',
+      expenseDate: DateTime.utc(2026, 2, 10),
+      paymentMethod: '${body['payment_method'] ?? 'cash'}',
+      paymentStatus: paid == amt ? 'paid' : 'unpaid',
+      status: '${body['status'] ?? 'posted'}',
+    );
+    expenses.insert(0, rec);
+    return rec;
+  }
 
   @override
   Future<ExpenseRecordModel> payExpense(
@@ -1907,6 +1931,368 @@ class FakeAIRepository implements AIRepository {
         estimatedCostUsdToday: Decimal.parse('0.000100'),
         totalTokensAllTime: 330,
       );
+
+  final List<AIActionProposalModel> proposals = [
+    AIActionProposalModel(
+      id: 'prop-1',
+      businessId: 'biz-1',
+      actionType: 'stock_adjustment',
+      title: 'Adjust stock: White Teff (+10.000 kg)',
+      rationale: 'Restock recommendation for low-stock item White Teff.',
+      riskLevel: 'medium',
+      payload: const {'product_id': 'prod-1', 'quantity': '10.000'},
+      preview: const {
+        'impact': '+10.000 kg',
+      },
+      status: 'pending',
+      createdAt: DateTime.utc(2026, 2, 10),
+    ),
+  ];
+
+  @override
+  Future<List<AIActionProposalModel>> listProposals(
+    String businessId, {
+    String? status,
+  }) async {
+    return proposals
+        .where((p) => p.businessId == businessId)
+        .where((p) => status == null || p.status == status)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<AIActionProposalModel> approveProposal(
+    String businessId,
+    String proposalId,
+  ) async {
+    final idx = proposals.indexWhere((p) => p.id == proposalId);
+    final old = proposals[idx];
+    final updated = AIActionProposalModel(
+      id: old.id,
+      businessId: old.businessId,
+      conversationId: old.conversationId,
+      actionType: old.actionType,
+      title: old.title,
+      rationale: old.rationale,
+      riskLevel: old.riskLevel,
+      payload: old.payload,
+      preview: old.preview,
+      status: 'executed',
+      resultSummary: 'Adjusted stock for White Teff (+10.000 kg).',
+      createdAt: old.createdAt,
+    );
+    proposals[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<AIActionProposalModel> rejectProposal(
+    String businessId,
+    String proposalId, {
+    String? reason,
+  }) async {
+    final idx = proposals.indexWhere((p) => p.id == proposalId);
+    final old = proposals[idx];
+    final updated = AIActionProposalModel(
+      id: old.id,
+      businessId: old.businessId,
+      conversationId: old.conversationId,
+      actionType: old.actionType,
+      title: old.title,
+      rationale: old.rationale,
+      riskLevel: old.riskLevel,
+      payload: old.payload,
+      preview: old.preview,
+      status: 'rejected',
+      rejectionReason: reason ?? 'Rejected by reviewer',
+      createdAt: old.createdAt,
+    );
+    proposals[idx] = updated;
+    return updated;
+  }
+}
+
+class FakeIntegrationRepository implements IntegrationRepository {
+  final List<SmsSourceConfigModel> sources = [
+    const SmsSourceConfigModel(
+      id: 'src-1',
+      sourceType: 'manual_paste',
+      isEnabled: true,
+      consentGranted: true,
+      retentionDays: 90,
+      filterOtp: true,
+      autoDetectDuplicates: true,
+    ),
+  ];
+
+  final List<TransactionCandidateModel> candidates = [
+    TransactionCandidateModel(
+      id: 'cand-1',
+      inputMethod: 'manual_paste',
+      sanitizedPreview: 'You received ETB 3,500.00 from Abebe via Telebirr Ref: TB8844',
+      senderLabel: 'Telebirr',
+      status: 'pending',
+      isOtpFiltered: false,
+      receivedAt: DateTime.utc(2026, 2, 12),
+      detection: TransactionDetectionModel(
+        id: 'det-1',
+        isFinancialTransaction: true,
+        transactionCategory: 'customer_payment',
+        direction: 'inflow',
+        amount: Decimal.parse('3500.00'),
+        currency: 'ETB',
+        providerName: 'Telebirr',
+        transactionReference: 'TB8844',
+        confidenceScore: Decimal.parse('0.90'),
+      ),
+    ),
+  ];
+
+  @override
+  Future<List<SmsSourceConfigModel>> listSmsSources(String businessId) async =>
+      sources;
+
+  @override
+  Future<SmsSourceConfigModel> updateSmsSource(
+    String businessId,
+    String sourceType,
+    Map<String, dynamic> body,
+  ) async =>
+      sources.first;
+
+  @override
+  Future<TransactionCandidateModel> submitSmsMessage(
+    String businessId, {
+    required String messageText,
+    String inputMethod = 'manual_paste',
+    String? senderLabel,
+  }) async =>
+      candidates.first;
+
+  @override
+  Future<List<TransactionCandidateModel>> listSmsCandidates(
+    String businessId, {
+    String? status,
+  }) async =>
+      status == null
+          ? candidates
+          : candidates.where((c) => c.status == status).toList();
+
+  @override
+  Future<TransactionCandidateModel> confirmSmsCandidate(
+    String businessId,
+    String candidateId,
+    Map<String, dynamic> body,
+  ) async =>
+      candidates.first;
+
+  @override
+  Future<TransactionCandidateModel> rejectSmsCandidate(
+    String businessId,
+    String candidateId,
+    String reason,
+  ) async =>
+      candidates.first;
+
+  @override
+  Future<List<IntegrationProviderModel>> listProviders() async => const [
+    IntegrationProviderModel(
+      code: 'telebirr',
+      name: 'Ethio Telecom Telebirr',
+      category: 'mobile_money',
+      isSandboxSupported: true,
+      isLiveSupported: false,
+      capabilities: ['webhook_receive', 'sms_match'],
+      limitationsNote: 'Sandbox & HMAC webhook ready; live API requires merchant keys.',
+    ),
+  ];
+
+  @override
+  Future<List<BusinessIntegrationModel>> listBusinessIntegrations(
+    String businessId,
+  ) async =>
+      const [];
+
+  @override
+  Future<BusinessIntegrationModel> configureIntegration(
+    String businessId,
+    String providerCode,
+    Map<String, dynamic> body,
+  ) async =>
+      const BusinessIntegrationModel(
+        id: 'int-1',
+        providerCode: 'telebirr',
+        displayName: 'Ethio Telecom Telebirr',
+        environment: 'sandbox',
+        status: 'active',
+        hasWebhookSecret: true,
+      );
+
+  @override
+  Future<(bool, String)> testIntegration(
+    String businessId,
+    String providerCode,
+  ) async =>
+      (true, 'Telebirr (sandbox) configuration verified.');
+
+  @override
+  Future<int> importCsvTransactions(
+    String businessId,
+    String csvContent, {
+    String? providerHint,
+  }) async =>
+      1;
+
+  @override
+  Future<List<IntegrationSyncLogModel>> listSyncLogs(
+    String businessId,
+  ) async =>
+      const [];
+}
+
+class FakeNotificationRepository implements NotificationRepository {
+  final List<AppNotificationModel> items = [
+    AppNotificationModel(
+      id: 'notif-1',
+      category: 'low_stock',
+      severity: 'warning',
+      title: 'Low stock: White Teff',
+      message: 'Stock (8.000 kg) is below threshold (10.000 kg).',
+      targetType: 'product',
+      targetId: 'prod-1',
+      isRead: false,
+      createdAt: DateTime.utc(2026, 2, 1, 9, 0),
+    ),
+  ];
+
+  final List<NotificationPreferenceModel> prefs = [
+    const NotificationPreferenceModel(
+      category: 'low_stock',
+      inAppEnabled: true,
+      emailEnabled: false,
+      pushEnabled: true,
+    ),
+    const NotificationPreferenceModel(
+      category: 'sync_failure',
+      inAppEnabled: true,
+      emailEnabled: false,
+      pushEnabled: true,
+    ),
+  ];
+
+  @override
+  Future<List<AppNotificationModel>> listNotifications(
+    String businessId, {
+    bool unreadOnly = false,
+    int limit = 50,
+  }) async {
+    return items
+        .where((n) => !unreadOnly || !n.isRead)
+        .take(limit)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<({int createdCount, int totalUnread})> scanAlerts(
+    String businessId,
+  ) async {
+    return (
+      createdCount: 0,
+      totalUnread: items.where((n) => !n.isRead).length,
+    );
+  }
+
+  @override
+  Future<AppNotificationModel> markRead(
+    String businessId,
+    String notificationId,
+  ) async {
+    final idx = items.indexWhere((n) => n.id == notificationId);
+    final old = items[idx];
+    final updated = AppNotificationModel(
+      id: old.id,
+      category: old.category,
+      severity: old.severity,
+      title: old.title,
+      message: old.message,
+      targetType: old.targetType,
+      targetId: old.targetId,
+      isRead: true,
+      createdAt: old.createdAt,
+    );
+    items[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<int> markAllRead(String businessId) async {
+    var count = 0;
+    for (var i = 0; i < items.length; i++) {
+      if (!items[i].isRead) {
+        count++;
+        final old = items[i];
+        items[i] = AppNotificationModel(
+          id: old.id,
+          category: old.category,
+          severity: old.severity,
+          title: old.title,
+          message: old.message,
+          targetType: old.targetType,
+          targetId: old.targetId,
+          isRead: true,
+          createdAt: old.createdAt,
+        );
+      }
+    }
+    return count;
+  }
+
+  @override
+  Future<List<NotificationPreferenceModel>> getPreferences(
+    String businessId,
+  ) async =>
+      List.of(prefs);
+
+  @override
+  Future<NotificationPreferenceModel> updatePreference(
+    String businessId,
+    String category, {
+    bool? inAppEnabled,
+    bool? emailEnabled,
+    bool? pushEnabled,
+  }) async {
+    final idx = prefs.indexWhere((p) => p.category == category);
+    final old = prefs[idx];
+    final updated = NotificationPreferenceModel(
+      category: old.category,
+      inAppEnabled: inAppEnabled ?? old.inAppEnabled,
+      emailEnabled: emailEnabled ?? old.emailEnabled,
+      pushEnabled: pushEnabled ?? old.pushEnabled,
+    );
+    prefs[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> reportSyncFailure(
+    String businessId, {
+    required String operationSummary,
+    required String errorReason,
+  }) async {
+    items.insert(
+      0,
+      AppNotificationModel(
+        id: 'notif-${items.length + 1}',
+        category: 'sync_failure',
+        severity: 'warning',
+        title: 'Offline sync issue: $operationSummary',
+        message: errorReason,
+        targetType: 'offline_queue',
+        isRead: false,
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
 }
 
 List<Override> buildTestOverrides({
@@ -1922,6 +2308,9 @@ List<Override> buildTestOverrides({
   FakeFinanceRepository? financeRepo,
   FakeAnalyticsRepository? analyticsRepo,
   FakeAIRepository? aiRepo,
+  FakeIntegrationRepository? integrationRepo,
+  FakeNotificationRepository? notificationRepo,
+  OfflineStore? offlineStore,
 }) {
   final prodRepo = productRepo ?? FakeProductRepository();
   final invRepo = inventoryRepo ?? FakeInventoryRepository(prodRepo);
@@ -1933,8 +2322,12 @@ List<Override> buildTestOverrides({
   final finRepo = financeRepo ?? FakeFinanceRepository();
   final anaRepo = analyticsRepo ?? FakeAnalyticsRepository();
   final assistantRepo = aiRepo ?? FakeAIRepository();
+  final intRepo = integrationRepo ?? FakeIntegrationRepository();
+  final notifRepo = notificationRepo ?? FakeNotificationRepository();
+  final localStore = offlineStore ?? InMemoryOfflineStore();
   return [
     secureStorageProvider.overrideWithValue(InMemorySecureStorageService()),
+    offlineStoreProvider.overrideWithValue(localStore),
     authRepositoryProvider.overrideWithValue(authRepo),
     businessRepositoryProvider.overrideWithValue(businessRepo),
     categoryRepositoryProvider.overrideWithValue(catRepo),
@@ -1947,5 +2340,7 @@ List<Override> buildTestOverrides({
     financeRepositoryProvider.overrideWithValue(finRepo),
     analyticsRepositoryProvider.overrideWithValue(anaRepo),
     aiRepositoryProvider.overrideWithValue(assistantRepo),
+    integrationRepositoryProvider.overrideWithValue(intRepo),
+    notificationRepositoryProvider.overrideWithValue(notifRepo),
   ];
 }

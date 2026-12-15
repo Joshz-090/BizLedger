@@ -52,6 +52,13 @@ PERMISSIONS: tuple[PermissionDef, ...] = (
     PermissionDef("purchase:payment", "Record payments against purchases"),
     PermissionDef("ai:read", "Access AI Business Assistant, conversation history, usage, and suggestions"),
     PermissionDef("ai:use", "Send questions and generate AI analysis for authorized business scopes"),
+    PermissionDef("ai:propose", "Create AI action proposals awaiting human confirmation (no automatic execution)"),
+    PermissionDef("ai:approve", "Approve, reject, and execute AI-proposed business actions"),
+    PermissionDef("sms:read", "View SMS transaction intelligence settings, candidates, and history"),
+    PermissionDef("sms:process", "Submit transaction messages or CSV imports for candidate extraction and reject candidates"),
+    PermissionDef("sms:confirm", "Confirm SMS transaction candidates into posted financial records"),
+    PermissionDef("integrations:read", "View smart integration providers, configured links, and sync logs"),
+    PermissionDef("integrations:manage", "Configure integrations, manage credentials, and import/export transaction files"),
 )
 
 ROLES: tuple[RoleDef, ...] = (
@@ -97,6 +104,13 @@ ROLES: tuple[RoleDef, ...] = (
             "purchase:payment",
             "ai:read",
             "ai:use",
+            "ai:propose",
+            "ai:approve",
+            "sms:read",
+            "sms:process",
+            "sms:confirm",
+            "integrations:read",
+            "integrations:manage",
         ),
     ),
     RoleDef(
@@ -123,6 +137,11 @@ ROLES: tuple[RoleDef, ...] = (
             "analytics:read",
             "ai:read",
             "ai:use",
+            "ai:propose",
+            "sms:read",
+            "sms:process",
+            "sms:confirm",
+            "integrations:read",
         ),
     ),
     RoleDef(
@@ -142,6 +161,7 @@ ROLES: tuple[RoleDef, ...] = (
             "purchase:write",
             "ai:read",
             "ai:use",
+            "ai:propose",
         ),
     ),
     RoleDef(

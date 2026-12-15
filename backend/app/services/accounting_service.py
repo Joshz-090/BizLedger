@@ -626,7 +626,7 @@ class AccountingService:
                 JournalEntry.source_id == source_id,
                 JournalEntry.source_event == source_event,
             )
-            .with_for_update()
+            .with_for_update(of=JournalEntry)
         )
         if original is None or original.status == "reversed":
             return None
@@ -974,7 +974,7 @@ class AccountingService:
             select(JournalEntry)
             .options(joinedload(JournalEntry.lines).joinedload(JournalEntryLine.account))
             .where(JournalEntry.id == entry_id, JournalEntry.business_id == business.id)
-            .with_for_update()
+            .with_for_update(of=JournalEntry)
         )
         if entry is None:
             raise NotFoundError("Journal entry not found")
@@ -1012,7 +1012,7 @@ class AccountingService:
             select(JournalEntry)
             .options(joinedload(JournalEntry.lines).joinedload(JournalEntryLine.account))
             .where(JournalEntry.id == entry_id, JournalEntry.business_id == business.id)
-            .with_for_update()
+            .with_for_update(of=JournalEntry)
         )
         if original is None:
             raise NotFoundError("Journal entry not found")

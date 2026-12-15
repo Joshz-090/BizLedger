@@ -38,6 +38,11 @@ class AIAssistantHomeScreen extends ConsumerWidget {
         title: const Text('AI Business Assistant'),
         actions: [
           IconButton(
+            tooltip: 'Action Proposals',
+            onPressed: () => context.push('/ai/proposals'),
+            icon: const Icon(Icons.approval_outlined),
+          ),
+          IconButton(
             tooltip: 'AI Usage & Settings',
             onPressed: () => context.push('/ai/settings'),
             icon: const Icon(Icons.tune_rounded),
@@ -78,6 +83,18 @@ class AIAssistantHomeScreen extends ConsumerWidget {
                 subtitle: Text(
                   '${biz.defaultCurrency} • Role: ${biz.roleCode} • Read-only grounded analysis',
                 ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.approval_outlined),
+                title: const Text('AI Action Proposals'),
+                subtitle: const Text(
+                  'Review, approve, or reject proposed stock adjustments, expenses & purchases.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/ai/proposals'),
               ),
             ),
             const SizedBox(height: 16),

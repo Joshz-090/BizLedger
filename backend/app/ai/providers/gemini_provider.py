@@ -57,7 +57,7 @@ class GeminiAIProvider(AIProvider):
         self,
         *,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.5-flash-lite",
         timeout_seconds: float = 25.0,
         max_retries: int = 2,
         base_url: str | None = None,
@@ -92,9 +92,12 @@ class GeminiAIProvider(AIProvider):
                 if msg.content:
                     parts.append({"text": msg.content})
                 for tc in msg.tool_calls:
-                    parts.append(
-                        {"functionCall": {"name": tc.name, "args": tc.arguments}}
-                    )
+                    tc_part: dict[str, Any] = {
+                        "functionCall": {"name": tc.name, "args": tc.arguments}
+                    }
+                    if tc.thought_signature:
+                        tc_part["thoughtSignature"] = tc.thought_signature
+                    parts.append(tc_part)
                 if parts:
                     contents.append({"role": "model", "parts": parts})
             elif msg.role == "tool":
@@ -164,11 +167,13 @@ class GeminiAIProvider(AIProvider):
                 if not isinstance(raw_args, dict):
                     raise AIProviderMalformedError("Malformed Gemini tool arguments")
                 if name:
+                    sig = part.get("thoughtSignature") or part.get("thought_signature")
                     tool_calls.append(
                         AIToolCall(
                             call_id=f"gem_{uuid.uuid4().hex[:12]}",
                             name=name,
                             arguments=raw_args,
+                            thought_signature=str(sig) if sig else None,
                         )
                     )
 

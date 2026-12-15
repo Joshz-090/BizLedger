@@ -13,6 +13,8 @@ from app.api.v1.routes.health import health_check
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, request_id_ctx_var
+from app.core.monitoring import record_http_metric
+from app.core.security_middleware import enforce_security_middleware
 from app.database.session import reset_engine
 
 logger = logging.getLogger("bizledger.http")
@@ -55,10 +57,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         start = time.perf_counter()
         status_code = 500
         try:
-            response = await call_next(request)
+            response = await enforce_security_middleware(
+                request,
+                call_next,
+                limit_per_minute=cfg.api_rate_limit_per_minute,
+                enable_headers=cfg.enable_security_headers,
+                request_id=request_id,
+            )
             status_code = response.status_code
         finally:
             duration_ms = round((time.perf_counter() - start) * 1000, 2)
+            record_http_metric(status_code=status_code, duration_ms=duration_ms)
             logger.info(
                 "HTTP request processed",
                 extra={

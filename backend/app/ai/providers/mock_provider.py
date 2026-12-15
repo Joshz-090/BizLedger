@@ -66,6 +66,32 @@ class MockAIProvider(AIProvider):
                         )
                     )
 
+            if "propose" in last_user_text and "propose_business_action" in available:
+                if "expense" in last_user_text:
+                    _add(
+                        "propose_business_action",
+                        {
+                            "action_type": "expense_draft",
+                            "rationale": "Prepared draft operating expense per user request; requires human approval before creation.",
+                            "risk_level": "low",
+                            "payload": {
+                                "description": "AI Suggested Operating Expense",
+                                "amount": "500.00",
+                            },
+                        },
+                    )
+                elif "stock" in last_user_text or "inventory" in last_user_text or "restock" in last_user_text:
+                    _add("get_low_stock_products", {})
+                if requested:
+                    return AIProviderResponse(
+                        content="",
+                        provider=self.name,
+                        model=self.model,
+                        tool_calls=tuple(requested),
+                        usage=AIUsageMetrics(prompt_tokens=110, completion_tokens=30, total_tokens=140),
+                        finish_reason="tool_calls",
+                    )
+
             preset = "last_month" if "last month" in last_user_text else "this_month"
             if "today" in last_user_text:
                 preset = "today"
@@ -109,6 +135,44 @@ class MockAIProvider(AIProvider):
                     usage=AIUsageMetrics(prompt_tokens=120, completion_tokens=30, total_tokens=150),
                     finish_reason="tool_calls",
                 )
+
+        if (
+            "propose" in last_user_text
+            and "propose_business_action" in {t.name for t in tools}
+            and any(name == "get_low_stock_products" for name, _ in tool_outputs)
+            and not any(name == "propose_business_action" for name, _ in tool_outputs)
+        ):
+            for name, data in tool_outputs:
+                if name == "get_low_stock_products":
+                    items = data.get("items") or []
+                    pid = (items[0].get("product_id") or items[0].get("id")) if items else None
+                    if items and pid:
+                        first = items[0]
+                        return AIProviderResponse(
+                            content="",
+                            provider=self.name,
+                            model=self.model,
+                            tool_calls=(
+                                AIToolCall(
+                                    call_id=f"mock_{uuid.uuid4().hex[:8]}",
+                                    name="propose_business_action",
+                                    arguments={
+                                        "action_type": "stock_adjustment",
+                                        "rationale": f"Restock recommendation for low-stock item {first.get('name', 'product')}.",
+                                        "risk_level": "medium",
+                                        "payload": {
+                                            "product_id": pid,
+                                            "direction": "in",
+                                            "movement_type": "stock_in",
+                                            "quantity": "10.000",
+                                            "reason": "AI restock proposal from low stock review",
+                                        },
+                                    },
+                                ),
+                            ),
+                            usage=AIUsageMetrics(prompt_tokens=140, completion_tokens=40, total_tokens=180),
+                            finish_reason="tool_calls",
+                        )
 
         # Build an accurate, Markdown-formatted response strictly from retrieved tool payloads.
         lines: list[str] = []
@@ -179,6 +243,10 @@ class MockAIProvider(AIProvider):
                         lines.append("- **Anomalies Check**: No unusual findings detected.")
                     for f in findings:
                         lines.append(f"- **{f.get('title')}**: {f.get('finding')} (Next step: {f.get('next_step')})")
+                elif name == "propose_business_action":
+                    lines.append(
+                        f"- **Pending Approval Proposal**: `{data.get('title')}` (Status: `{data.get('status')}`, Risk: `{data.get('risk_level')}`). Review and approve or reject before execution."
+                    )
                 else:
                     compact = json.dumps(data, default=str)
                     if len(compact) > 320:

@@ -241,3 +241,98 @@ class AIUsageSummaryModel {
     );
   }
 }
+
+class AIExecutionHistoryModel {
+  const AIExecutionHistoryModel({
+    required this.id,
+    required this.proposalId,
+    required this.actionType,
+    required this.status,
+    this.errorMessage,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String proposalId;
+  final String actionType;
+  final String status;
+  final String? errorMessage;
+  final DateTime createdAt;
+
+  factory AIExecutionHistoryModel.fromJson(Map<String, dynamic> json) {
+    return AIExecutionHistoryModel(
+      id: json['id'].toString(),
+      proposalId: json['proposal_id'].toString(),
+      actionType: json['action_type'] as String,
+      status: json['status'] as String,
+      errorMessage: json['error_message'] as String?,
+      createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}
+
+class AIActionProposalModel {
+  const AIActionProposalModel({
+    required this.id,
+    required this.businessId,
+    this.conversationId,
+    required this.actionType,
+    required this.title,
+    required this.rationale,
+    required this.riskLevel,
+    required this.payload,
+    required this.preview,
+    required this.status,
+    this.rejectionReason,
+    this.resultSummary,
+    this.resultReferenceType,
+    this.resultReferenceId,
+    required this.createdAt,
+    this.executions = const [],
+  });
+
+  final String id;
+  final String businessId;
+  final String? conversationId;
+  final String actionType;
+  final String title;
+  final String rationale;
+  final String riskLevel;
+  final Map<String, dynamic> payload;
+  final Map<String, dynamic> preview;
+  final String status;
+  final String? rejectionReason;
+  final String? resultSummary;
+  final String? resultReferenceType;
+  final String? resultReferenceId;
+  final DateTime createdAt;
+  final List<AIExecutionHistoryModel> executions;
+
+  factory AIActionProposalModel.fromJson(Map<String, dynamic> json) {
+    final execs = (json['executions'] as List<dynamic>? ?? const [])
+        .map((e) => AIExecutionHistoryModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return AIActionProposalModel(
+      id: json['id'].toString(),
+      businessId: json['business_id'].toString(),
+      conversationId: json['conversation_id']?.toString(),
+      actionType: json['action_type'] as String,
+      title: json['title'] as String,
+      rationale: json['rationale'] as String,
+      riskLevel: json['risk_level'] as String? ?? 'medium',
+      payload: Map<String, dynamic>.from(
+        json['payload'] as Map? ?? const {},
+      ),
+      preview: Map<String, dynamic>.from(
+        json['preview'] as Map? ?? const {},
+      ),
+      status: json['status'] as String,
+      rejectionReason: json['rejection_reason'] as String?,
+      resultSummary: json['result_summary'] as String?,
+      resultReferenceType: json['result_reference_type'] as String?,
+      resultReferenceId: json['result_reference_id'] as String?,
+      createdAt: DateTime.parse(json['created_at'] as String),
+      executions: execs,
+    );
+  }
+}

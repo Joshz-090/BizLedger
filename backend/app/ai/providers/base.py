@@ -84,6 +84,7 @@ class AIToolCall:
     call_id: str
     name: str
     arguments: dict[str, Any]
+    thought_signature: str | None = None
 
 
 @dataclass(frozen=True)

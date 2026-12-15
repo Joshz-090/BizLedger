@@ -57,16 +57,18 @@ class AIOrchestrator:
         db: Session,
         context: BusinessContext,
         actor: User,
+        conversation_id: uuid.UUID,
         settings: Settings,
         provider: AIProvider,
         system_prompt: str,
         history: list[AIChatMessage],
     ) -> tuple[str, list[str], dict, int, int, int]:
-        """Run up to MAX_TOOL_ROUNDS of read-only tool invocation and synthesize final answer."""
+        """Run up to MAX_TOOL_ROUNDS of authorized tool invocation and synthesize final answer."""
         tools = get_authorized_tool_specs(context)
         working_msgs = list(history)
         referenced_tools: list[str] = []
         tool_summaries: dict[str, dict] = {}
+        created_proposals: list[dict] = []
         total_prompt_tokens = 0
         total_completion_tokens = 0
         total_tokens = 0
@@ -92,7 +94,8 @@ class AIOrchestrator:
                     "currency": context.business.default_currency,
                     "tools_used": referenced_tools,
                     "tool_snapshots": tool_summaries,
-                    "read_only": True,
+                    "proposals": created_proposals,
+                    "read_only": len(created_proposals) == 0,
                 }
                 return (
                     answer,
@@ -114,28 +117,43 @@ class AIOrchestrator:
                 if tc.name not in referenced_tools:
                     referenced_tools.append(tc.name)
 
-                cached = AIUsageService.get_cached_tool(
-                    business_id=context.business.id,
-                    user_id=actor.id,
-                    role_code=context.role_code,
-                    tool_name=tc.name,
-                    args=tc.arguments,
-                    ttl_seconds=settings.ai_cache_ttl_seconds,
+                is_proposal = tc.name == "propose_business_action"
+                cached = (
+                    None
+                    if is_proposal
+                    else AIUsageService.get_cached_tool(
+                        business_id=context.business.id,
+                        user_id=actor.id,
+                        role_code=context.role_code,
+                        tool_name=tc.name,
+                        args=tc.arguments,
+                        ttl_seconds=settings.ai_cache_ttl_seconds,
+                    )
                 )
                 if cached is not None:
                     tool_out = cached
                 else:
                     try:
-                        tool_out = execute_ai_tool(db, context, tc.name, tc.arguments)
-                        AIUsageService.set_cached_tool(
-                            business_id=context.business.id,
-                            user_id=actor.id,
-                            role_code=context.role_code,
-                            tool_name=tc.name,
-                            args=tc.arguments,
-                            payload=tool_out,
-                            ttl_seconds=settings.ai_cache_ttl_seconds,
+                        tool_out = execute_ai_tool(
+                            db,
+                            context,
+                            tc.name,
+                            tc.arguments,
+                            actor=actor,
+                            conversation_id=conversation_id,
                         )
+                        if is_proposal and "id" in tool_out:
+                            created_proposals.append(tool_out)
+                        elif not is_proposal:
+                            AIUsageService.set_cached_tool(
+                                business_id=context.business.id,
+                                user_id=actor.id,
+                                role_code=context.role_code,
+                                tool_name=tc.name,
+                                args=tc.arguments,
+                                payload=tool_out,
+                                ttl_seconds=settings.ai_cache_ttl_seconds,
+                            )
                     except (AppError, AuthorizationError) as exc:
                         tool_out = {"error": exc.message, "code": exc.code}
 
@@ -256,6 +274,7 @@ class AIOrchestrator:
                 db=db,
                 context=context,
                 actor=actor,
+                conversation_id=conv.id,
                 settings=settings,
                 provider=provider,
                 system_prompt=system_prompt,

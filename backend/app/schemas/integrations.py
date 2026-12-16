@@ -207,11 +207,15 @@ class SmsAccountBalanceResponse(BaseModel):
     currency: str = "ETB"
     last_message_at: datetime
     last_transaction_reference: str | None = None
+    last_direction: str | None = None
+    last_amount: Decimal | None = None
 
 
 class SmsProviderBalanceSummaryResponse(BaseModel):
     currency: str = "ETB"
     total_balance: Decimal = Decimal("0.00")
+    recent_inflow_total: Decimal = Decimal("0.00")
+    recent_outflow_total: Decimal = Decimal("0.00")
     selected_providers: list[str] = Field(default_factory=list)
     accounts: list[SmsAccountBalanceResponse] = Field(default_factory=list)
 

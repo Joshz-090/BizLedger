@@ -57,15 +57,14 @@ PROVIDER_CODE_TO_NAME: dict[str, str] = {
 }
 
 _FEE_LINE_RE = re.compile(
-    r"(?:service\s+fee|fee|charge|commission)\s*(?:of|:|is)?\s*(?:ETB|Birr|Br|USD)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
+    r"(?:service\s+(?:fee|charge)|fee|charge|commission|vat(?:\(\d+%\))?|disaster\s+recovery(?:\(\d+%\))?)\s*(?:of|:|is)?\s*(?:ETB|Birr|Br|USD)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
     re.IGNORECASE,
 )
 
 # Extracts Telebirr / CBE / Ethiopian bank remaining balance lines such as:
-# "Your current balance is ETB 12,450.50"
-# "Your current E-Money Account balance is ETB 11,950.50"
+# "Your current balance is ETB 5.34"
+# "Your current E-Money Account balance is ETB 57.00"
 # "Available Balance is Birr 81,000.00"
-# "Current Balance: 48,200.00 ETB"
 _BALANCE_RE = re.compile(
     r"(?:your\s+)?(?:current|available|new|remaining|e[\-\s]?money(?:\s+account)?|acct\.?)?\s*"
     r"(?:balance|bal)\s*(?:is|:|=)?\s*"
@@ -91,15 +90,45 @@ _REF_RE = re.compile(
     re.IGNORECASE,
 )
 
-_ACCT_RE = re.compile(
-    r"(?:acct?|account)\s*(?:no\.?|#|:)?\s*[0-9*xX]{3,}(\d{4})\b", re.IGNORECASE
+_CBE_URL_REF_RE = re.compile(
+    r"https?://(?:mbreciept|mbreceipt|apps)\.cbe\.com\.et/(?:[^\s?]*[?&]id=)?([A-Za-z0-9\-_]{8,64})",
+    re.IGNORECASE,
+)
+
+# Ordered patterns to extract ONLY the user's OWN account (never the counterparty's account)
+_OWN_TO_YOUR_ACCT_RE = re.compile(
+    r"\bto\s+your\s+account\s*(?:no\.?|#|:)?\s*[0-9*xX]{1,}(\d{4})\b",
+    re.IGNORECASE,
+)
+_OWN_YOUR_ACCT_RE = re.compile(
+    r"\byour\s+account\s*(?:no\.?|#|:)?\s*[0-9*xX]{1,}(\d{4})\b",
+    re.IGNORECASE,
+)
+_OWN_FROM_ACCT_RE = re.compile(
+    r"\bfrom\s+account\s*(?:no\.?|#|:)?\s*[0-9*xX]{1,}(\d{4})\b",
+    re.IGNORECASE,
+)
+_GENERIC_ACCT_RE = re.compile(
+    r"(?<!to\s)(?:acct?|account)\s*(?:no\.?|#|:)?\s*[0-9*xX]{2,}(\d{4})\b",
+    re.IGNORECASE,
+)
+
+# Counterparty extraction for real CBE ("from account 1**1007 (Dawit Kebede Gutema)")
+# and real Telebirr ("from Eyasu Zerihun(2519****4460)" / "to Eyasu zerihun (2519****3268)")
+_CBE_FROM_PAREN_RE = re.compile(
+    r"\bfrom\s+account\s+[0-9*xX]+\d+\s*\(([^()]{2,80})\)",
+    re.IGNORECASE,
+)
+_CBE_TO_PAREN_RE = re.compile(
+    r"\bto\s+account\s+[0-9*xX]+\d+\s*\(([^()]{2,80})\)",
+    re.IGNORECASE,
 )
 _FROM_RE = re.compile(
-    r"\bfrom\s+([A-Z][A-Za-z0-9\.\-\s]{2,45}?)(?:\s+(?:on|at|with|ref|via|to|your|balance|txn|id|\()|\.|,|$)",
+    r"\bfrom\s+([A-Z][A-Za-z0-9\.\-\s]{1,50}?)(?:\s*\(|\s+(?:on|at|with|ref|via|to|your|balance|txn|id)\b|\.|,|$)",
     re.IGNORECASE,
 )
 _TO_RE = re.compile(
-    r"\bto\s+([A-Z][A-Za-z0-9\.\-\s]{2,45}?)(?:\s+(?:on|at|with|ref|via|for|balance|txn|id|\()|\.|,|$)",
+    r"\bto\s+([A-Z][A-Za-z0-9\.\-\s]{1,50}?)(?:\s*\(|\s+(?:on|at|with|ref|via|for|balance|txn|id)\b|\.|,|$)",
     re.IGNORECASE,
 )
 
@@ -142,6 +171,43 @@ def _normalize_currency(raw: str) -> str:
     if up in {"BIRR", "BR", "ETB"}:
         return "ETB"
     return up[:3]
+
+
+def _extract_own_account_hint(text: str, direction: str) -> str | None:
+    # 1. Explicit "to your account 1**3865" (CBE inflow) always identifies user's own account
+    m = _OWN_TO_YOUR_ACCT_RE.search(text)
+    if m:
+        return f"****{m.group(1)}"
+
+    # 2. Explicit "your account 1**3865 has been credited/debited"
+    m = _OWN_YOUR_ACCT_RE.search(text)
+    if m:
+        return f"****{m.group(1)}"
+
+    # 3. For outgoing/transfer ("from account 1**3865 to account 1**0018"), "from account" is user's own account.
+    #    For incoming without "to your account", "from account" is the sender's account — DO NOT use it as our own!
+    if direction in {"outflow", "transfer", "fee"}:
+        m = _OWN_FROM_ACCT_RE.search(text)
+        if m:
+            return f"****{m.group(1)}"
+
+    # 4. Generic account mention only when not preceded by "from account" during inflow
+    if direction != "inflow":
+        m = _GENERIC_ACCT_RE.search(text)
+        if m:
+            return f"****{m.group(1)}"
+
+    return None
+
+
+def _extract_tx_ref(text: str) -> str | None:
+    ref_match = _REF_RE.search(text)
+    if ref_match:
+        return ref_match.group(1).upper()
+    url_match = _CBE_URL_REF_RE.search(text)
+    if url_match:
+        return url_match.group(1).upper()[:120]
+    return None
 
 
 def parse_transaction_message(
@@ -226,12 +292,7 @@ def parse_transaction_message(
         currency = currency or "ETB"
 
     currency = currency or balance_currency
-
-    ref_match = _REF_RE.search(text)
-    tx_ref = ref_match.group(1).upper() if ref_match else None
-
-    acct_match = _ACCT_RE.search(text)
-    account_hint = f"****{acct_match.group(1)}" if acct_match else None
+    tx_ref = _extract_tx_ref(text)
 
     lower = text.lower()
     inflow_kw = any(
@@ -290,15 +351,25 @@ def parse_transaction_message(
         direction = "transfer"
         category = "bank_transfer"
 
+    account_hint = _extract_own_account_hint(text, direction)
+
     counterparty: str | None = None
     if direction == "inflow":
-        m_from = _FROM_RE.search(text)
-        if m_from:
-            counterparty = m_from.group(1).strip()
+        cbe_m = _CBE_FROM_PAREN_RE.search(text)
+        if cbe_m:
+            counterparty = cbe_m.group(1).strip()
+        else:
+            m_from = _FROM_RE.search(text)
+            if m_from and not m_from.group(1).lower().startswith("account "):
+                counterparty = m_from.group(1).strip()
     elif direction in {"outflow", "transfer"}:
-        m_to = _TO_RE.search(text)
-        if m_to:
-            counterparty = m_to.group(1).strip()
+        cbe_m = _CBE_TO_PAREN_RE.search(text)
+        if cbe_m:
+            counterparty = cbe_m.group(1).strip()
+        else:
+            m_to = _TO_RE.search(text)
+            if m_to and not m_to.group(1).lower().startswith("account "):
+                counterparty = m_to.group(1).strip()
 
     is_fin = (amount is not None or reported_balance is not None) and (
         direction != "unknown" or provider_name is not None or tx_ref is not None

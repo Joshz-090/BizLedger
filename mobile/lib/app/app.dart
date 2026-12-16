@@ -38,7 +38,7 @@ class _BizLedgerAppState extends ConsumerState<BizLedgerApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(smsAutoSyncControllerProvider).syncNow(lookbackDays: 7));
+      unawaited(ref.read(smsAutoSyncControllerProvider).syncNow(lookbackDays: 1));
     }
   }
 
@@ -62,7 +62,7 @@ class _BizLedgerAppState extends ConsumerState<BizLedgerApp>
       if (next.hasValue) {
         final ctrl = ref.read(smsAutoSyncControllerProvider);
         unawaited(ctrl.syncWatcherConfiguration());
-        unawaited(ctrl.syncNow(lookbackDays: 7));
+        unawaited(ctrl.syncNow(lookbackDays: 1));
       }
     });
 

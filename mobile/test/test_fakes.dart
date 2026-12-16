@@ -2092,23 +2092,29 @@ class FakeIntegrationRepository implements IntegrationRepository {
   ) async =>
       SmsProviderBalanceSummaryModel(
         currency: 'ETB',
-        totalBalance: Decimal.parse('60650.50'),
+        totalBalance: Decimal.parse('62.34'),
+        recentInflowTotal: Decimal.parse('310.00'),
+        recentOutflowTotal: Decimal.parse('550.00'),
         selectedProviders: const ['telebirr', 'cbe'],
         accounts: [
           SmsAccountBalanceModel(
             providerCode: 'telebirr',
             providerName: 'Telebirr',
-            balance: Decimal.parse('12450.50'),
+            balance: Decimal.parse('57.00'),
             currency: 'ETB',
             lastMessageAt: DateTime.utc(2026, 2, 12),
+            lastDirection: 'outflow',
+            lastAmount: Decimal.parse('200.00'),
           ),
           SmsAccountBalanceModel(
             providerCode: 'cbe',
             providerName: 'Commercial Bank of Ethiopia (CBE)',
-            accountHint: '****1234',
-            balance: Decimal.parse('48200.00'),
+            accountHint: '****3865',
+            balance: Decimal.parse('5.34'),
             currency: 'ETB',
             lastMessageAt: DateTime.utc(2026, 2, 12),
+            lastDirection: 'outflow',
+            lastAmount: Decimal.parse('350.00'),
           ),
         ],
       );

@@ -945,7 +945,6 @@ class SmsIntelligenceService:
             )
             .where(
                 TransactionDetectionResult.business_id == business.id,
-                TransactionDetectionResult.reported_balance.is_not(None),
                 TransactionMessageCandidate.status.notin_(("ignored_otp", "rejected")),
             )
             .order_by(
@@ -956,17 +955,30 @@ class SmsIntelligenceService:
         ).all()
 
         latest_by_key: dict[tuple[str, str], SmsAccountBalanceResponse] = {}
+        providers_with_specific_acct: set[str] = set()
+        inflow_total = Decimal("0.00")
+        outflow_total = Decimal("0.00")
+
         for det, cand in rows:
             pcode = SmsIntelligenceService._resolve_provider_code(det.provider_name)
             if pcode is None:
                 continue
             if selected_set and pcode not in selected_set:
                 continue
+            if det.amount is not None:
+                if det.direction == "inflow":
+                    inflow_total += det.amount
+                elif det.direction in {"outflow", "fee"}:
+                    outflow_total += det.amount
+
+            if det.reported_balance is None:
+                continue
+            if det.account_hint:
+                providers_with_specific_acct.add(pcode)
             acct_key = det.account_hint or "default"
             key = (pcode, acct_key)
             if key in latest_by_key:
                 continue
-            assert det.reported_balance is not None
             latest_by_key[key] = SmsAccountBalanceResponse(
                 provider_code=pcode,
                 provider_name=det.provider_name or PROVIDER_CODE_TO_NAME.get(pcode, pcode),
@@ -975,15 +987,23 @@ class SmsIntelligenceService:
                 currency=det.currency or business.default_currency,
                 last_message_at=cand.received_at,
                 last_transaction_reference=det.transaction_reference,
+                last_direction=det.direction,
+                last_amount=det.amount,
             )
 
-        accounts = list(latest_by_key.values())
+        accounts = [
+            acc
+            for (pcode, acct_key), acc in latest_by_key.items()
+            if not (acct_key == "default" and pcode in providers_with_specific_acct)
+        ]
         total_bal = sum((a.balance for a in accounts), Decimal("0.00")).quantize(
             Decimal("0.01")
         )
         return SmsProviderBalanceSummaryResponse(
             currency=business.default_currency,
             total_balance=total_bal,
+            recent_inflow_total=inflow_total.quantize(Decimal("0.01")),
+            recent_outflow_total=outflow_total.quantize(Decimal("0.01")),
             selected_providers=selected_providers,
             accounts=accounts,
         )
@@ -1057,6 +1077,7 @@ class SmsIntelligenceService:
                         TransactionDetectionResult.business_id == business.id,
                         func.upper(TransactionDetectionResult.transaction_reference)
                         == parsed.transaction_reference.upper(),
+                        TransactionDetectionResult.direction == parsed.direction,
                     )
                 )
                 if existing_ref is not None:

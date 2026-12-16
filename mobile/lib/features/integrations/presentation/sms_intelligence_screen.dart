@@ -251,17 +251,77 @@ class _CandidatesTab extends ConsumerWidget {
                               ],
                             ),
                             if (det?.amount != null) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                '${Formatters.money(det!.amount!, currency: cur)} • ${det.transactionCategory}',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: det.direction == 'inflow'
+                              const SizedBox(height: 6),
+                              Builder(
+                                builder: (_) {
+                                  final isIn = det!.direction == 'inflow';
+                                  final isOut =
+                                      det.direction == 'outflow' ||
+                                      det.direction == 'fee';
+                                  final badgeColor = isIn
                                       ? AppTheme.successGreen
-                                      : AppTheme.warningAmber,
-                                ),
+                                      : (isOut
+                                            ? AppTheme.errorRed
+                                            : AppTheme.warningAmber);
+                                  final dirLabel = isIn
+                                      ? 'INCOME (+)'
+                                      : (isOut
+                                            ? 'OUTCOME (-)'
+                                            : det.direction.toUpperCase());
+                                  final sign = isIn
+                                      ? '+'
+                                      : (isOut ? '-' : '');
+                                  return Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: badgeColor.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          dirLabel,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: badgeColor,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '$sign${Formatters.money(det.amount!, currency: cur)} • ${det.transactionCategory}',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              color: badgeColor,
+                                            ),
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
                             ],
+                            if (det?.counterpartyName != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '${det!.direction == 'inflow' ? 'From' : 'To'}: ${det.counterpartyName}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
                             const SizedBox(height: 6),
                             Text(
                               cand.sanitizedPreview,
@@ -399,7 +459,11 @@ class _CandidatesTab extends ConsumerWidget {
 
     var actionType = saleSugs.isNotEmpty
         ? 'sale_payment'
-        : (purSugs.isNotEmpty ? 'purchase_payment' : 'income');
+        : (purSugs.isNotEmpty
+              ? 'purchase_payment'
+              : (det?.direction == 'outflow' || det?.direction == 'fee'
+                    ? 'expense'
+                    : 'income'));
     String? saleId = saleSugs.isNotEmpty ? saleSugs.first.targetId : null;
     String? purchaseId = purSugs.isNotEmpty ? purSugs.first.targetId : null;
     String? accountId = accounts.isNotEmpty ? accounts.first.id : null;
@@ -621,7 +685,7 @@ class _BalancesHeaderCard extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    if (canProcess && isAutoActive)
+                    if (canProcess && isAutoActive) ...[
                       TextButton.icon(
                         onPressed: busy
                             ? null
@@ -629,12 +693,12 @@ class _BalancesHeaderCard extends ConsumerWidget {
                                 try {
                                   final res = await ref
                                       .read(smsAutoSyncControllerProvider)
-                                      .syncNow(lookbackDays: 30);
+                                      .syncNow(lookbackDays: 1);
                                   if (context.mounted) {
                                     showAppSnackBar(
                                       context,
                                       res == null
-                                          ? 'Inbox checked — no new bank SMS found.'
+                                          ? 'Last 24h checked — no new bank SMS.'
                                           : 'Synced ${res.ingestedCount} new SMS (${res.skippedDuplicates} already synced).',
                                     );
                                   }
@@ -655,8 +719,47 @@ class _BalancesHeaderCard extends ConsumerWidget {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.sync_rounded, size: 18),
-                        label: Text(busy ? 'Syncing' : 'Sync Inbox'),
+                        label: Text(busy ? 'Syncing' : 'Sync (1d)'),
                       ),
+                      PopupMenuButton<int>(
+                        tooltip: 'Sync older messages',
+                        enabled: !busy,
+                        icon: const Icon(Icons.more_vert_rounded, size: 18),
+                        onSelected: (days) async {
+                          try {
+                            final res = await ref
+                                .read(smsAutoSyncControllerProvider)
+                                .syncNow(lookbackDays: days);
+                            if (context.mounted) {
+                              showAppSnackBar(
+                                context,
+                                res == null
+                                    ? 'Last ${days}d checked — no new bank SMS.'
+                                    : 'Synced ${res.ingestedCount} SMS from last ${days}d.',
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              showAppSnackBar(
+                                context,
+                                e.toString(),
+                                isError: true,
+                              );
+                            }
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 7,
+                            child: Text('Sync last 7 days'),
+                          ),
+                          PopupMenuItem(
+                            value: 30,
+                            child: Text('Sync last 30 days'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -669,6 +772,49 @@ class _BalancesHeaderCard extends ConsumerWidget {
                     color: theme.colorScheme.primary,
                   ),
                 ),
+                if (summary != null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.successGreen.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Income (+): ${Formatters.money(summary.recentInflowTotal, currency: cur)}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: AppTheme.successGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.errorRed.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Outcome (-): ${Formatters.money(summary.recentOutflowTotal, currency: cur)}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: AppTheme.errorRed,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (accounts.isEmpty) ...[
                   const SizedBox(height: 6),
                   Text(

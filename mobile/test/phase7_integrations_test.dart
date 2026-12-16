@@ -67,9 +67,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('SMS Transaction Intelligence'), findsOneWidget);
-      expect(find.text('ETB 60,650.50'), findsOneWidget);
+      expect(find.text('ETB 62.34'), findsOneWidget);
+      expect(find.text('Income (+): ETB 310.00'), findsOneWidget);
+      expect(find.text('Outcome (-): ETB 550.00'), findsOneWidget);
       expect(find.text('Telebirr'), findsWidgets);
-      expect(find.text('ETB 3,500.00 • customer_payment'), findsOneWidget);
+      expect(find.text('INCOME (+)'), findsOneWidget);
+      expect(find.text('+ETB 3,500.00 • customer_payment'), findsOneWidget);
 
       await tester.tap(find.text('Auto-Sync & Banks'));
       await tester.pumpAndSettle();

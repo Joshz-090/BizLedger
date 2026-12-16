@@ -323,6 +323,8 @@ class SmsAccountBalanceModel {
     required this.currency,
     required this.lastMessageAt,
     this.lastTransactionReference,
+    this.lastDirection,
+    this.lastAmount,
   });
 
   final String providerCode;
@@ -332,6 +334,8 @@ class SmsAccountBalanceModel {
   final String currency;
   final DateTime lastMessageAt;
   final String? lastTransactionReference;
+  final String? lastDirection;
+  final Decimal? lastAmount;
 
   factory SmsAccountBalanceModel.fromJson(Map<String, dynamic> json) {
     return SmsAccountBalanceModel(
@@ -342,6 +346,8 @@ class SmsAccountBalanceModel {
       currency: json['currency'] as String? ?? 'ETB',
       lastMessageAt: DateTime.parse(json['last_message_at'] as String),
       lastTransactionReference: json['last_transaction_reference'] as String?,
+      lastDirection: json['last_direction'] as String?,
+      lastAmount: _decNull(json['last_amount']),
     );
   }
 }
@@ -350,12 +356,16 @@ class SmsProviderBalanceSummaryModel {
   const SmsProviderBalanceSummaryModel({
     required this.currency,
     required this.totalBalance,
+    required this.recentInflowTotal,
+    required this.recentOutflowTotal,
     required this.selectedProviders,
     required this.accounts,
   });
 
   final String currency;
   final Decimal totalBalance;
+  final Decimal recentInflowTotal;
+  final Decimal recentOutflowTotal;
   final List<String> selectedProviders;
   final List<SmsAccountBalanceModel> accounts;
 
@@ -365,6 +375,8 @@ class SmsProviderBalanceSummaryModel {
     return SmsProviderBalanceSummaryModel(
       currency: json['currency'] as String? ?? 'ETB',
       totalBalance: _dec(json['total_balance']),
+      recentInflowTotal: _dec(json['recent_inflow_total']),
+      recentOutflowTotal: _dec(json['recent_outflow_total']),
       selectedProviders: rawProv.map((e) => e.toString()).toList(),
       accounts: rawAccts
           .map(

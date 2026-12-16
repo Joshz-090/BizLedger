@@ -452,3 +452,99 @@ def test_sms_auto_sync_batch_provider_filtering_and_live_balance_sum(
     assert bal_only_tb.status_code == 200
     assert bal_only_tb.json()["data"]["total_balance"] == "12450.50"
     assert len(bal_only_tb.json()["data"]["accounts"]) == 1
+
+
+def test_real_ethiopian_cbe_and_telebirr_income_outcome_and_own_account(
+    client: TestClient,
+) -> None:
+    """Verify real CBE & Telebirr SMS formats never sum sender accounts or mix income/outcome."""
+    headers, biz_id = _bootstrap(client, email="eyasu_real_sms@bizledger.et")
+    assert (
+        client.patch(
+            f"/api/v1/businesses/{biz_id}/sms-intelligence/sources/android_sms_limited",
+            headers=headers,
+            json={
+                "consent_granted": True,
+                "is_enabled": True,
+                "selected_providers": ["telebirr", "cbe"],
+            },
+        ).status_code
+        == 200
+    )
+
+    batch = client.post(
+        f"/api/v1/businesses/{biz_id}/sms-intelligence/sync-batch",
+        headers=headers,
+        json={
+            "input_method": "android_sms_limited",
+            "messages": [
+                # 1. CBE incoming from someone else's account 1**1007 to user's own account 1**3865
+                {
+                    "sender_label": "CBE",
+                    "received_at": "2026-12-16T10:00:00Z",
+                    "message_text": (
+                        "Dear Eyasu Zerihun Asma You have received ETB 110.00 from account 1**1007 "
+                        "(Dawit Kebede Gutema) to your account 1**3865. Your current balance is ETB 611.56. "
+                        "Thanks for Banking with CBE. https://mbreciept.cbe.com.et/v2-hfHCxOLFIMxvFasVCAFf"
+                    ),
+                },
+                # 2. CBE outgoing from user's own account 1**3865 to recipient 1**0018 -> balance drops to 5.34
+                {
+                    "sender_label": "CBE",
+                    "received_at": "2026-12-16T11:00:00Z",
+                    "message_text": (
+                        "Dear Eyasu Zerihun Asma You have successfully transferred ETB 350.00 from account "
+                        "1**3865 to account 1**0018 (Mathiwos Emeru Ayza). Service charge of ETB 0.50 and "
+                        "VAT(15%) of ETB 0.08 and Disaster Recovery(5%) of 0.03 with total of ETB 350.61. "
+                        "Your current balance is ETB 5.34. Thanks for Banking with CBE. "
+                        "https://mbreciept.cbe.com.et/v2-hfHCxOLQSAScP4tBlvjc"
+                    ),
+                },
+                # 3. Telebirr incoming (balance 239.52)
+                {
+                    "sender_label": "127",
+                    "received_at": "2026-12-16T10:30:00Z",
+                    "message_text": (
+                        "Dear Eyasu You have received ETB 200.00 from Eyasu Zerihun(2519****4460) 101705 "
+                        "on 21/11/2026 16:56:57. Your transaction number is DKL9HC21YD. "
+                        "Your current E-Money Account balance is ETB 239.52. Thank you for using telebirr Ethio telecom"
+                    ),
+                },
+                # 4. Telebirr outgoing with same transaction number -> balance drops to 57.00
+                {
+                    "sender_label": "127",
+                    "received_at": "2026-12-16T11:30:00Z",
+                    "message_text": (
+                        "Dear Eyasu You have transferred ETB 200.00 to Eyasu zerihun (2519****3268) "
+                        "on 21/11/2026 16:56:57. Your transaction number is DKL9HC21YD. "
+                        "The service fee is ETB 1.74 and 15% VAT on the service fee is ETB 0.26. "
+                        "Your current E-Money Account balance is ETB 57.00. Thank you for using telebirr Ethio telecom"
+                    ),
+                },
+            ],
+        },
+    )
+    assert batch.status_code == 200
+    res = batch.json()["data"]
+    assert res["ingested_count"] == 4
+
+    dets = {c["detection"]["amount"] + ":" + c["detection"]["direction"]: c["detection"] for c in res["candidates"]}
+    cbe_in = dets["110.00:inflow"]
+    cbe_out = dets["350.00:outflow"]
+    tb_in = dets["200.00:inflow"]
+    tb_out = dets["200.00:outflow"]
+
+    # Own account must be ****3865 for BOTH CBE messages (never sender ****1007 or recipient ****0018!)
+    assert cbe_in["account_hint"] == "****3865"
+    assert cbe_in["counterparty_name"] == "Dawit Kebede Gutema"
+    assert cbe_out["account_hint"] == "****3865"
+    assert cbe_out["counterparty_name"] == "Mathiwos Emeru Ayza"
+    assert tb_in["reported_balance"] == "239.52"
+    assert tb_out["reported_balance"] == "57.00"
+
+    bal = res["balance_summary"]
+    # Combined remaining balance = latest CBE (5.34) + latest Telebirr (57.00) = 62.34 (NOT summing senders or transactions!)
+    assert bal["total_balance"] == "62.34"
+    assert len(bal["accounts"]) == 2
+    assert bal["recent_inflow_total"] == "310.00"  # 110 + 200
+    assert bal["recent_outflow_total"] == "550.00"  # 350 + 200

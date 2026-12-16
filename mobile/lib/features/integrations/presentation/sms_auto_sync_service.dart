@@ -24,11 +24,17 @@ class SmsAutoSyncController {
     _sub = _bridge.incomingStream.listen((item) {
       unawaited(_handleIncomingItem(item));
     });
+    if (_bridge.isAndroid) {
+      _periodicTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(syncNow(lookbackDays: 1));
+      });
+    }
   }
 
   final Ref _ref;
   late final SmsNativeBridge _bridge;
   StreamSubscription<NativeSmsItem>? _sub;
+  Timer? _periodicTimer;
   bool _syncing = false;
 
   SmsSourceConfigModel? get _androidSource {
@@ -54,7 +60,7 @@ class SmsAutoSyncController {
   }
 
   Future<void> _handleIncomingItem(NativeSmsItem item) async {
-    await syncNow(lookbackDays: 2, singleItems: [item]);
+    await syncNow(lookbackDays: 1, singleItems: [item]);
   }
 
   Future<SmsBatchSyncResultModel?> enableAutoReader({
@@ -86,7 +92,7 @@ class SmsAutoSyncController {
 
     await _bridge.configureWatcher(enabled: true, providers: cleanProviders);
     _ref.invalidate(smsSourcesProvider);
-    return syncNow(lookbackDays: 30, forceProviders: cleanProviders);
+    return syncNow(lookbackDays: 1, forceProviders: cleanProviders);
   }
 
   Future<void> disableAutoReader() async {
@@ -125,14 +131,14 @@ class SmsAutoSyncController {
     _ref.invalidate(smsBalancesProvider);
 
     if (isActive) {
-      return syncNow(lookbackDays: 30, forceProviders: providers);
+      return syncNow(lookbackDays: 1, forceProviders: providers);
     }
     return null;
   }
 
-  /// Drains queued background messages + scans recent inbox SMS matching selected providers.
+  /// Drains queued background messages + scans recent inbox SMS (default 1 day) matching selected providers.
   Future<SmsBatchSyncResultModel?> syncNow({
-    int lookbackDays = 14,
+    int lookbackDays = 1,
     List<NativeSmsItem>? singleItems,
     List<String>? forceProviders,
   }) async {
@@ -199,6 +205,7 @@ class SmsAutoSyncController {
   }
 
   void dispose() {
+    _periodicTimer?.cancel();
     _sub?.cancel();
   }
 }

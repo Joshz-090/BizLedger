@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 mobile/env.json
+mobile/env.*.json
 *.pem
 *.key
 *.jks
@@ -33,6 +34,7 @@ mobile/android/local.properties
 mobile/android/app/debug/
 mobile/android/app/profile/
 mobile/android/app/release/
+*.apk
 mobile/windows/flutter/ephemeral/
 
 # IDE & OS

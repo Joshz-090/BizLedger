@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +11,7 @@ import 'package:bizledger/features/finance/presentation/finance_controller.dart'
 import 'package:bizledger/features/integrations/data/integration_repository.dart';
 import 'package:bizledger/features/integrations/domain/integration_model.dart';
 import 'package:bizledger/features/integrations/presentation/integration_controller.dart';
+import 'package:bizledger/features/integrations/presentation/sms_auto_sync_service.dart';
 
 class SmsIntelligenceScreen extends ConsumerWidget {
   const SmsIntelligenceScreen({super.key});
@@ -35,8 +37,8 @@ class SmsIntelligenceScreen extends ConsumerWidget {
           title: const Text('SMS Transaction Intelligence'),
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Review & History'),
-              Tab(text: 'Consent & Privacy'),
+              Tab(text: 'Balances & Review'),
+              Tab(text: 'Auto-Sync & Banks'),
             ],
           ),
         ),
@@ -169,6 +171,7 @@ class _CandidatesTab extends ConsumerWidget {
 
     return Column(
       children: [
+        const _BalancesHeaderCard(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
@@ -270,6 +273,17 @@ class _CandidatesTab extends ConsumerWidget {
                                 child: Text(
                                   'Ref: ${det!.transactionReference}${det.accountHint != null ? ' • Acct ${det.accountHint}' : ''}',
                                   style: theme.textTheme.labelSmall,
+                                ),
+                              ),
+                            if (det?.reportedBalance != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Reported Balance: ${Formatters.money(det!.reportedBalance!, currency: cur)}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             if (det?.duplicateWarning != null)
@@ -544,58 +558,420 @@ class _CandidatesTab extends ConsumerWidget {
   }
 }
 
-class _SourcesPrivacyTab extends ConsumerWidget {
-  const _SourcesPrivacyTab();
+class _BalancesHeaderCard extends ConsumerWidget {
+  const _BalancesHeaderCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final biz = ref.watch(activeBusinessProvider)!;
+    final balAsync = ref.watch(smsBalancesProvider);
+    final srcAsync = ref.watch(smsSourcesProvider);
+    final busy = ref.watch(smsSyncBusyProvider);
+    final canProcess = biz.hasPermission('sms:process');
+    final theme = Theme.of(context);
+
+    SmsSourceConfigModel? androidSrc;
+    for (final s in srcAsync.valueOrNull ?? const <SmsSourceConfigModel>[]) {
+      if (s.sourceType == 'android_sms_limited') {
+        androidSrc = s;
+        break;
+      }
+    }
+    final isAutoActive =
+        androidSrc != null && androidSrc.consentGranted && androidSrc.isEnabled;
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: balAsync.when(
+          loading: () => const SizedBox(
+            height: 44,
+            child: Center(child: LinearProgressIndicator()),
+          ),
+          error: (e, _) => Row(
+            children: [
+              Expanded(child: Text('Balance summary unavailable: $e')),
+              IconButton(
+                onPressed: () => ref.invalidate(smsBalancesProvider),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          data: (summary) {
+            final cur = summary?.currency ?? biz.defaultCurrency;
+            final total = summary?.totalBalance;
+            final accounts = summary?.accounts ?? const <SmsAccountBalanceModel>[];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Combined Business Balance (SMS)',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (canProcess && isAutoActive)
+                      TextButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                try {
+                                  final res = await ref
+                                      .read(smsAutoSyncControllerProvider)
+                                      .syncNow(lookbackDays: 30);
+                                  if (context.mounted) {
+                                    showAppSnackBar(
+                                      context,
+                                      res == null
+                                          ? 'Inbox checked — no new bank SMS found.'
+                                          : 'Synced ${res.ingestedCount} new SMS (${res.skippedDuplicates} already synced).',
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    showAppSnackBar(
+                                      context,
+                                      e.toString(),
+                                      isError: true,
+                                    );
+                                  }
+                                }
+                              },
+                        icon: busy
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 18),
+                        label: Text(busy ? 'Syncing' : 'Sync Inbox'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  total != null
+                      ? Formatters.money(total, currency: cur)
+                      : Formatters.money(Decimal.zero, currency: cur),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                if (accounts.isEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    isAutoActive
+                        ? 'Auto-reader is active. Waiting for Telebirr or CBE balance SMS, or tap Sync Inbox.'
+                        : 'Turn on Automatic SMS Reading to compute your Telebirr + CBE total automatically.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  if (!isAutoActive && canProcess) ...[
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                      ),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              try {
+                                final res = await ref
+                                    .read(smsAutoSyncControllerProvider)
+                                    .enableAutoReader(
+                                      selectedProviders:
+                                          androidSrc?.selectedProviders ??
+                                          const ['telebirr', 'cbe'],
+                                    );
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    res == null
+                                        ? 'Automatic Telebirr & CBE reader enabled.'
+                                        : 'Enabled! Synced ${res.ingestedCount} recent bank messages.',
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    e.toString(),
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
+                      icon: const Icon(Icons.bolt_rounded),
+                      label: const Text('Enable Telebirr & CBE Auto-Read'),
+                    ),
+                  ],
+                ] else ...[
+                  const SizedBox(height: 8),
+                  for (final acc in accounts)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              acc.accountHint != null
+                                  ? '${acc.providerName} (${acc.accountHint})'
+                                  : acc.providerName,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            Formatters.money(
+                              acc.balance,
+                              currency: acc.currency,
+                            ),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SourcesPrivacyTab extends ConsumerStatefulWidget {
+  const _SourcesPrivacyTab();
+
+  @override
+  ConsumerState<_SourcesPrivacyTab> createState() => _SourcesPrivacyTabState();
+}
+
+class _SourcesPrivacyTabState extends ConsumerState<_SourcesPrivacyTab> {
+  Set<String>? _draftProviders;
+
+  @override
+  Widget build(BuildContext context) {
+    final biz = ref.watch(activeBusinessProvider)!;
     final async = ref.watch(smsSourcesProvider);
+    final busy = ref.watch(smsSyncBusyProvider);
     final canEdit = biz.hasPermission('sms:process');
+    final theme = Theme.of(context);
 
     return async.when(
       loading: () => const LoadingView(),
       error: (e, _) => ErrorStateView(message: e.toString()),
-      data: (sources) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.privacy_tip_outlined),
-              title: Text('Privacy-First Processing'),
-              subtitle: Text(
-                'BizLedger never reads your full SMS inbox in the background, filters OTP codes locally, and requires explicit consent and confirmation before posting.',
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final src in sources)
+      data: (sources) {
+        SmsSourceConfigModel? androidSrc;
+        final otherSources = <SmsSourceConfigModel>[];
+        for (final s in sources) {
+          if (s.sourceType == 'android_sms_limited') {
+            androidSrc = s;
+          } else {
+            otherSources.add(s);
+          }
+        }
+        final isAutoActive =
+            androidSrc != null &&
+            androidSrc.consentGranted &&
+            androidSrc.isEnabled;
+        final selected = _draftProviders ??
+            (androidSrc?.selectedProviders.toSet() ?? {'telebirr', 'cbe'});
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
             Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: SwitchListTile(
-                title: Text(
-                  src.sourceType.replaceAll('_', ' ').toUpperCase(),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Automatic Background SMS Reader',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: Text(
+                        isAutoActive
+                            ? 'Active — reads selected bank/wallet SMS in background & on resume.'
+                            : 'Off — enable to grant Android SMS permission & read Telebirr/CBE automatically.',
+                      ),
+                      value: isAutoActive,
+                      onChanged: (!canEdit || busy)
+                          ? null
+                          : (val) async {
+                              try {
+                                final ctrl = ref.read(
+                                  smsAutoSyncControllerProvider,
+                                );
+                                if (val) {
+                                  final res = await ctrl.enableAutoReader(
+                                    selectedProviders: selected.toList(),
+                                  );
+                                  if (context.mounted) {
+                                    showAppSnackBar(
+                                      context,
+                                      res == null
+                                          ? 'Automatic SMS reader enabled.'
+                                          : 'Enabled! Imported ${res.ingestedCount} recent SMS.',
+                                    );
+                                  }
+                                } else {
+                                  await ctrl.disableAutoReader();
+                                  if (context.mounted) {
+                                    showAppSnackBar(
+                                      context,
+                                      'Automatic background SMS reading paused.',
+                                    );
+                                  }
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    e.toString(),
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
+                    ),
+                    const Divider(),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Select Business Banks & Wallets to Read',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Only SMS matching these selected providers are read. Personal SMS and OTP codes are always ignored on your phone.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final entry in kSupportedSmsProviders)
+                          FilterChip(
+                            label: Text(entry.$2),
+                            selected: selected.contains(entry.$1),
+                            onSelected: canEdit
+                                ? (picked) {
+                                    setState(() {
+                                      final next = Set<String>.from(selected);
+                                      if (picked) {
+                                        next.add(entry.$1);
+                                      } else {
+                                        next.remove(entry.$1);
+                                      }
+                                      _draftProviders = next;
+                                    });
+                                  }
+                                : null,
+                          ),
+                      ],
+                    ),
+                    if (canEdit) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 46),
+                        ),
+                        onPressed: busy || selected.isEmpty
+                            ? null
+                            : () async {
+                                try {
+                                  final res = await ref
+                                      .read(smsAutoSyncControllerProvider)
+                                      .updateSelectedProviders(
+                                        selected.toList(),
+                                      );
+                                  setState(() => _draftProviders = null);
+                                  if (context.mounted) {
+                                    showAppSnackBar(
+                                      context,
+                                      res == null
+                                          ? 'Saved selected providers.'
+                                          : 'Saved & synced ${res.ingestedCount} SMS.',
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    showAppSnackBar(
+                                      context,
+                                      e.toString(),
+                                      isError: true,
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.save_outlined, size: 18),
+                        label: const Text('Save Banks & Sync'),
+                      ),
+                    ],
+                  ],
                 ),
-                subtitle: Text(
-                  'Consent: ${src.consentGranted ? 'Granted' : 'Not granted'} • Retention: ${src.retentionDays} days • OTP Filter: ${src.filterOtp ? 'On' : 'Off'}',
-                ),
-                value: src.consentGranted && src.isEnabled,
-                onChanged: canEdit
-                    ? (val) async {
-                        await ref
-                            .read(integrationRepositoryProvider)
-                            .updateSmsSource(biz.id, src.sourceType, {
-                              'consent_granted': val,
-                              'is_enabled': val,
-                            });
-                        ref.invalidate(smsSourcesProvider);
-                      }
-                    : null,
               ),
             ),
-        ],
-      ),
+            const SizedBox(height: 12),
+            const Card(
+              child: ListTile(
+                leading: Icon(Icons.privacy_tip_outlined),
+                title: Text('On-Device Filtering & Confirmation'),
+                subtitle: Text(
+                  'Personal chats and OTP/PIN messages are filtered locally on your Android phone before anything is synced. Accounting entries still wait for your review.',
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final src in otherSources)
+              Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: SwitchListTile(
+                  title: Text(
+                    src.sourceType.replaceAll('_', ' ').toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    'Consent: ${src.consentGranted ? 'Granted' : 'Not granted'} • Retention: ${src.retentionDays} days • OTP Filter: ${src.filterOtp ? 'On' : 'Off'}',
+                  ),
+                  value: src.consentGranted && src.isEnabled,
+                  onChanged: canEdit
+                      ? (val) async {
+                          await ref
+                              .read(integrationRepositoryProvider)
+                              .updateSmsSource(biz.id, src.sourceType, {
+                                'consent_granted': val,
+                                'is_enabled': val,
+                              });
+                          ref.invalidate(smsSourcesProvider);
+                        }
+                      : null,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

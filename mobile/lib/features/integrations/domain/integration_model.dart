@@ -22,6 +22,7 @@ class SmsSourceConfigModel {
     required this.retentionDays,
     required this.filterOtp,
     required this.autoDetectDuplicates,
+    this.selectedProviders = const ['telebirr', 'cbe'],
   });
 
   final String id;
@@ -32,8 +33,10 @@ class SmsSourceConfigModel {
   final int retentionDays;
   final bool filterOtp;
   final bool autoDetectDuplicates;
+  final List<String> selectedProviders;
 
   factory SmsSourceConfigModel.fromJson(Map<String, dynamic> json) {
+    final rawProv = json['selected_providers'] as List<dynamic>?;
     return SmsSourceConfigModel(
       id: json['id'].toString(),
       sourceType: json['source_type'] as String,
@@ -45,6 +48,9 @@ class SmsSourceConfigModel {
       retentionDays: (json['retention_days'] as num?)?.toInt() ?? 90,
       filterOtp: json['filter_otp'] as bool? ?? true,
       autoDetectDuplicates: json['auto_detect_duplicates'] as bool? ?? true,
+      selectedProviders: rawProv == null
+          ? const ['telebirr', 'cbe']
+          : rawProv.map((e) => e.toString()).toList(),
     );
   }
 }
@@ -89,6 +95,7 @@ class TransactionDetectionModel {
     required this.direction,
     this.amount,
     this.feeAmount,
+    this.reportedBalance,
     this.currency,
     this.counterpartyName,
     this.accountHint,
@@ -107,6 +114,7 @@ class TransactionDetectionModel {
   final String direction;
   final Decimal? amount;
   final Decimal? feeAmount;
+  final Decimal? reportedBalance;
   final String? currency;
   final String? counterpartyName;
   final String? accountHint;
@@ -128,6 +136,7 @@ class TransactionDetectionModel {
       direction: json['direction'] as String? ?? 'unknown',
       amount: _decNull(json['amount']),
       feeAmount: _decNull(json['fee_amount']),
+      reportedBalance: _decNull(json['reported_balance']),
       currency: json['currency'] as String?,
       counterpartyName: json['counterparty_name'] as String?,
       accountHint: json['account_hint'] as String?,
@@ -290,6 +299,107 @@ class IntegrationSyncLogModel {
       recordsFailed: (json['records_failed'] as num?)?.toInt() ?? 0,
       message: json['message'] as String? ?? '',
       createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}
+
+const List<(String, String)> kSupportedSmsProviders = [
+  ('telebirr', 'Telebirr'),
+  ('cbe', 'CBE (Commercial Bank of Ethiopia)'),
+  ('abyssinia', 'Bank of Abyssinia'),
+  ('dashen', 'Dashen Bank / Amole'),
+  ('awash', 'Awash Bank'),
+  ('chapa', 'Chapa'),
+  ('mpesa', 'M-Pesa Ethiopia'),
+  ('coop', 'COOP Bank'),
+];
+
+class SmsAccountBalanceModel {
+  const SmsAccountBalanceModel({
+    required this.providerCode,
+    required this.providerName,
+    this.accountHint,
+    required this.balance,
+    required this.currency,
+    required this.lastMessageAt,
+    this.lastTransactionReference,
+  });
+
+  final String providerCode;
+  final String providerName;
+  final String? accountHint;
+  final Decimal balance;
+  final String currency;
+  final DateTime lastMessageAt;
+  final String? lastTransactionReference;
+
+  factory SmsAccountBalanceModel.fromJson(Map<String, dynamic> json) {
+    return SmsAccountBalanceModel(
+      providerCode: json['provider_code'] as String,
+      providerName: json['provider_name'] as String,
+      accountHint: json['account_hint'] as String?,
+      balance: _dec(json['balance']),
+      currency: json['currency'] as String? ?? 'ETB',
+      lastMessageAt: DateTime.parse(json['last_message_at'] as String),
+      lastTransactionReference: json['last_transaction_reference'] as String?,
+    );
+  }
+}
+
+class SmsProviderBalanceSummaryModel {
+  const SmsProviderBalanceSummaryModel({
+    required this.currency,
+    required this.totalBalance,
+    required this.selectedProviders,
+    required this.accounts,
+  });
+
+  final String currency;
+  final Decimal totalBalance;
+  final List<String> selectedProviders;
+  final List<SmsAccountBalanceModel> accounts;
+
+  factory SmsProviderBalanceSummaryModel.fromJson(Map<String, dynamic> json) {
+    final rawProv = json['selected_providers'] as List<dynamic>? ?? const [];
+    final rawAccts = json['accounts'] as List<dynamic>? ?? const [];
+    return SmsProviderBalanceSummaryModel(
+      currency: json['currency'] as String? ?? 'ETB',
+      totalBalance: _dec(json['total_balance']),
+      selectedProviders: rawProv.map((e) => e.toString()).toList(),
+      accounts: rawAccts
+          .map(
+            (e) => SmsAccountBalanceModel.fromJson(e as Map<String, dynamic>),
+          )
+          .toList(),
+    );
+  }
+}
+
+class SmsBatchSyncResultModel {
+  const SmsBatchSyncResultModel({
+    required this.ingestedCount,
+    required this.skippedDuplicates,
+    required this.otpFilteredCount,
+    required this.ignoredUnselectedProviderCount,
+    required this.balanceSummary,
+  });
+
+  final int ingestedCount;
+  final int skippedDuplicates;
+  final int otpFilteredCount;
+  final int ignoredUnselectedProviderCount;
+  final SmsProviderBalanceSummaryModel balanceSummary;
+
+  factory SmsBatchSyncResultModel.fromJson(Map<String, dynamic> json) {
+    return SmsBatchSyncResultModel(
+      ingestedCount: (json['ingested_count'] as num?)?.toInt() ?? 0,
+      skippedDuplicates: (json['skipped_duplicates'] as num?)?.toInt() ?? 0,
+      otpFilteredCount: (json['otp_filtered_count'] as num?)?.toInt() ?? 0,
+      ignoredUnselectedProviderCount:
+          (json['ignored_unselected_provider_count'] as num?)?.toInt() ?? 0,
+      balanceSummary: SmsProviderBalanceSummaryModel.fromJson(
+        json['balance_summary'] as Map<String, dynamic>,
+      ),
     );
   }
 }

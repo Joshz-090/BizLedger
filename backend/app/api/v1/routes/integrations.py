@@ -24,6 +24,9 @@ from app.schemas.integrations import (
     IntegrationTestResultResponse,
     IntegrationWebhookPayload,
     RejectSmsCandidateRequest,
+    SmsBatchSyncRequest,
+    SmsBatchSyncResponse,
+    SmsProviderBalanceSummaryResponse,
     SmsPurgeResponse,
     SmsSourceConfigResponse,
     SmsSourceConfigUpdateRequest,
@@ -177,6 +180,36 @@ def purge_expired_sms_candidates(
 ) -> ApiResponse[SmsPurgeResponse]:
     deleted = SmsIntelligenceService.purge_expired(db, context.business.id)
     return ApiResponse(data=SmsPurgeResponse(deleted_count=deleted))
+
+
+@router.get(
+    "/businesses/{business_id}/sms-intelligence/balances",
+    response_model=ApiResponse[SmsProviderBalanceSummaryResponse],
+)
+def get_sms_provider_balances(
+    db: Session = Depends(get_db),
+    context: BusinessContext = Depends(require_permission("sms:read")),
+) -> ApiResponse[SmsProviderBalanceSummaryResponse]:
+    return ApiResponse(
+        data=SmsIntelligenceService.get_balance_summary(db, context.business)
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/sms-intelligence/sync-batch",
+    response_model=ApiResponse[SmsBatchSyncResponse],
+)
+def sync_sms_batch(
+    payload: SmsBatchSyncRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    context: BusinessContext = Depends(require_permission("sms:process")),
+) -> ApiResponse[SmsBatchSyncResponse]:
+    return ApiResponse(
+        data=SmsIntelligenceService.sync_batch(
+            db, business=context.business, actor=current_user, payload=payload
+        )
+    )
 
 
 # ---------------------------------------------------------------------------

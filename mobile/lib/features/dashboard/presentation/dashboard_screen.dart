@@ -13,6 +13,7 @@ import 'package:bizledger/features/purchases/presentation/purchase_controller.da
 import 'package:bizledger/features/sales/presentation/sale_controller.dart';
 import 'package:bizledger/features/analytics/presentation/analytics_controller.dart';
 import 'package:bizledger/features/finance/presentation/finance_controller.dart';
+import 'package:bizledger/features/integrations/presentation/integration_controller.dart';
 
 /// Screen 8: Main business dashboard showing live Phase 1 metrics, movements, and quick actions.
 class DashboardScreen extends ConsumerWidget {
@@ -36,6 +37,7 @@ class DashboardScreen extends ConsumerWidget {
     final canReadPurchases = activeBiz.hasPermission('purchase:read');
     final canReadFinance = activeBiz.hasPermission('finance:read');
     final canReadAnalytics = activeBiz.hasPermission('analytics:read');
+    final canReadSms = activeBiz.hasPermission('sms:read');
     final salesSummary =
         canReadSales ? ref.watch(salesSummaryProvider).valueOrNull : null;
     final purchasesSummary = canReadPurchases
@@ -46,6 +48,8 @@ class DashboardScreen extends ConsumerWidget {
     final dashAnalytics = canReadAnalytics
         ? ref.watch(dashboardAnalyticsProvider).valueOrNull
         : null;
+    final smsBalances =
+        canReadSms ? ref.watch(smsBalancesProvider).valueOrNull : null;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -109,6 +113,7 @@ class DashboardScreen extends ConsumerWidget {
               if (canReadPurchases) ref.invalidate(purchasesSummaryProvider);
               if (canReadFinance) ref.invalidate(financeSummaryProvider);
               if (canReadAnalytics) ref.invalidate(dashboardAnalyticsProvider);
+              if (canReadSms) ref.invalidate(smsBalancesProvider);
             },
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -242,6 +247,26 @@ class DashboardScreen extends ConsumerWidget {
                                 ? AppTheme.successGreen
                                 : AppTheme.errorRed,
                             onTap: () => context.push('/analytics'),
+                          ),
+                        if (smsBalances != null)
+                          MetricCard(
+                            label: 'Telebirr + Bank (SMS)',
+                            value: Formatters.money(
+                              smsBalances.totalBalance,
+                              currency: smsBalances.currency,
+                            ),
+                            subtitle: smsBalances.accounts.isEmpty
+                                ? 'Tap to enable SMS sync'
+                                : smsBalances.accounts
+                                      .take(2)
+                                      .map(
+                                        (a) =>
+                                            '${a.providerCode.toUpperCase()}: ${Formatters.decimalPlain(a.balance)}',
+                                      )
+                                      .join(' • '),
+                            icon: Icons.account_balance_wallet_rounded,
+                            accentColor: AppTheme.primaryEmerald,
+                            onTap: () => context.push('/sms'),
                           ),
                       ],
                     );

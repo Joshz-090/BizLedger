@@ -2087,6 +2087,47 @@ class FakeIntegrationRepository implements IntegrationRepository {
       candidates.first;
 
   @override
+  Future<SmsProviderBalanceSummaryModel> getSmsBalances(
+    String businessId,
+  ) async =>
+      SmsProviderBalanceSummaryModel(
+        currency: 'ETB',
+        totalBalance: Decimal.parse('60650.50'),
+        selectedProviders: const ['telebirr', 'cbe'],
+        accounts: [
+          SmsAccountBalanceModel(
+            providerCode: 'telebirr',
+            providerName: 'Telebirr',
+            balance: Decimal.parse('12450.50'),
+            currency: 'ETB',
+            lastMessageAt: DateTime.utc(2026, 2, 12),
+          ),
+          SmsAccountBalanceModel(
+            providerCode: 'cbe',
+            providerName: 'Commercial Bank of Ethiopia (CBE)',
+            accountHint: '****1234',
+            balance: Decimal.parse('48200.00'),
+            currency: 'ETB',
+            lastMessageAt: DateTime.utc(2026, 2, 12),
+          ),
+        ],
+      );
+
+  @override
+  Future<SmsBatchSyncResultModel> syncSmsBatch(
+    String businessId,
+    List<Map<String, dynamic>> messages, {
+    String inputMethod = 'android_sms_limited',
+  }) async =>
+      SmsBatchSyncResultModel(
+        ingestedCount: 0,
+        skippedDuplicates: 0,
+        otpFilteredCount: 0,
+        ignoredUnselectedProviderCount: 0,
+        balanceSummary: await getSmsBalances(businessId),
+      );
+
+  @override
   Future<TransactionCandidateModel> rejectSmsCandidate(
     String businessId,
     String candidateId,

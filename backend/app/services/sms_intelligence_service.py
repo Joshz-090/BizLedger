@@ -3,6 +3,7 @@
 from datetime import timedelta
 from decimal import Decimal
 import hashlib
+import json
 import uuid
 
 from sqlalchemy import delete, func, select
@@ -41,6 +42,10 @@ from app.schemas.finance import (
 )
 from app.schemas.integrations import (
     ConfirmSmsCandidateRequest,
+    SmsAccountBalanceResponse,
+    SmsBatchSyncRequest,
+    SmsBatchSyncResponse,
+    SmsProviderBalanceSummaryResponse,
     SmsSourceConfigResponse,
     SmsSourceConfigUpdateRequest,
     SmsSubmitMessageRequest,
@@ -51,7 +56,14 @@ from app.schemas.sales import SalePaymentCreateRequest
 from app.services.finance_service import FinanceService
 from app.services.purchase_service import PurchaseService
 from app.services.sale_service import SaleService
-from app.services.sms_parser import parse_transaction_message
+from app.services.sms_parser import (
+    PROVIDER_CODE_TO_NAME,
+    parse_transaction_message,
+)
+
+_PROVIDER_NAME_TO_CODE: dict[str, str] = {
+    v.lower(): k for k, v in PROVIDER_CODE_TO_NAME.items()
+}
 
 DEFAULT_SMS_SOURCES: tuple[str, ...] = (
     "manual_paste",
@@ -139,6 +151,15 @@ class SmsIntelligenceService:
             src.filter_otp = payload.filter_otp
         if payload.auto_detect_duplicates is not None:
             src.auto_detect_duplicates = payload.auto_detect_duplicates
+        if payload.selected_providers is not None:
+            invalid = [
+                p for p in payload.selected_providers if p not in PROVIDER_CODE_TO_NAME
+            ]
+            if invalid:
+                raise ValidationDomainError(
+                    f"Unsupported SMS provider code(s): {', '.join(invalid)}"
+                )
+            src.selected_providers_json = json.dumps(payload.selected_providers)
 
         db.add(
             AuditLog(
@@ -554,6 +575,7 @@ class SmsIntelligenceService:
             direction=parsed.direction,
             amount=parsed.amount,
             fee_amount=parsed.fee_amount,
+            reported_balance=parsed.reported_balance,
             currency=parsed.currency,
             counterparty_name=parsed.counterparty_name,
             account_hint=parsed.account_hint,
@@ -886,3 +908,269 @@ class SmsIntelligenceService:
         )
         db.commit()
         return int(result.rowcount or 0)
+
+    @staticmethod
+    def _resolve_provider_code(provider_name: str | None) -> str | None:
+        if not provider_name:
+            return None
+        code = _PROVIDER_NAME_TO_CODE.get(provider_name.strip().lower())
+        if code:
+            return code
+        low = provider_name.lower()
+        for k, name in PROVIDER_CODE_TO_NAME.items():
+            if k in low or name.lower() in low:
+                return k
+        return None
+
+    @staticmethod
+    def get_balance_summary(
+        db: Session, business: Business
+    ) -> SmsProviderBalanceSummaryResponse:
+        src = db.scalar(
+            select(SmsProcessingSource).where(
+                SmsProcessingSource.business_id == business.id,
+                SmsProcessingSource.source_type == "android_sms_limited",
+            )
+        )
+        selected_providers = (
+            src.selected_providers if src is not None else ["telebirr", "cbe"]
+        )
+        selected_set = set(selected_providers)
+
+        rows = db.execute(
+            select(TransactionDetectionResult, TransactionMessageCandidate)
+            .join(
+                TransactionMessageCandidate,
+                TransactionDetectionResult.candidate_id == TransactionMessageCandidate.id,
+            )
+            .where(
+                TransactionDetectionResult.business_id == business.id,
+                TransactionDetectionResult.reported_balance.is_not(None),
+                TransactionMessageCandidate.status.notin_(("ignored_otp", "rejected")),
+            )
+            .order_by(
+                TransactionMessageCandidate.received_at.desc(),
+                TransactionDetectionResult.created_at.desc(),
+            )
+            .limit(300)
+        ).all()
+
+        latest_by_key: dict[tuple[str, str], SmsAccountBalanceResponse] = {}
+        for det, cand in rows:
+            pcode = SmsIntelligenceService._resolve_provider_code(det.provider_name)
+            if pcode is None:
+                continue
+            if selected_set and pcode not in selected_set:
+                continue
+            acct_key = det.account_hint or "default"
+            key = (pcode, acct_key)
+            if key in latest_by_key:
+                continue
+            assert det.reported_balance is not None
+            latest_by_key[key] = SmsAccountBalanceResponse(
+                provider_code=pcode,
+                provider_name=det.provider_name or PROVIDER_CODE_TO_NAME.get(pcode, pcode),
+                account_hint=det.account_hint,
+                balance=det.reported_balance,
+                currency=det.currency or business.default_currency,
+                last_message_at=cand.received_at,
+                last_transaction_reference=det.transaction_reference,
+            )
+
+        accounts = list(latest_by_key.values())
+        total_bal = sum((a.balance for a in accounts), Decimal("0.00")).quantize(
+            Decimal("0.01")
+        )
+        return SmsProviderBalanceSummaryResponse(
+            currency=business.default_currency,
+            total_balance=total_bal,
+            selected_providers=selected_providers,
+            accounts=accounts,
+        )
+
+    @staticmethod
+    def sync_batch(
+        db: Session,
+        *,
+        business: Business,
+        actor: User,
+        payload: SmsBatchSyncRequest,
+    ) -> SmsBatchSyncResponse:
+        SmsIntelligenceService.ensure_default_sources(db, business.id)
+        src = db.scalar(
+            select(SmsProcessingSource).where(
+                SmsProcessingSource.business_id == business.id,
+                SmsProcessingSource.source_type == payload.input_method,
+            )
+        )
+        if src is None or not src.is_enabled:
+            raise ValidationDomainError(
+                f"Input channel '{payload.input_method}' is disabled for this business"
+            )
+        if not src.consent_granted:
+            raise ValidationDomainError(
+                f"Explicit user consent is required for '{payload.input_method}' before syncing messages."
+            )
+
+        selected_set = set(src.selected_providers)
+        ordered = sorted(
+            payload.messages,
+            key=lambda m: m.received_at or utc_now(),
+        )
+
+        created_ids: list[uuid.UUID] = []
+        skipped_duplicates = 0
+        otp_filtered_count = 0
+        ignored_unselected = 0
+
+        for item in ordered:
+            parsed = parse_transaction_message(
+                item.message_text,
+                sender_label=item.sender_label,
+                filter_otp=src.filter_otp,
+            )
+            if parsed.is_otp:
+                otp_filtered_count += 1
+                continue
+            if selected_set and parsed.provider_code not in selected_set:
+                ignored_unselected += 1
+                continue
+            if not parsed.is_financial_transaction:
+                continue
+
+            norm_text = " ".join(item.message_text.strip().split())
+            msg_hash = hashlib.sha256(norm_text.encode("utf-8")).hexdigest()
+
+            existing_hash = db.scalar(
+                select(TransactionMessageCandidate.id).where(
+                    TransactionMessageCandidate.business_id == business.id,
+                    TransactionMessageCandidate.message_hash == msg_hash,
+                )
+            )
+            if existing_hash is not None:
+                skipped_duplicates += 1
+                continue
+
+            if parsed.transaction_reference:
+                existing_ref = db.scalar(
+                    select(TransactionDetectionResult.id).where(
+                        TransactionDetectionResult.business_id == business.id,
+                        func.upper(TransactionDetectionResult.transaction_reference)
+                        == parsed.transaction_reference.upper(),
+                    )
+                )
+                if existing_ref is not None:
+                    skipped_duplicates += 1
+                    continue
+
+            rec_at = item.received_at or utc_now()
+            exp_at = rec_at + timedelta(days=src.retention_days)
+
+            dup_warning, dup_cand_id, dup_rec_type, dup_rec_id = (
+                (None, None, None, None)
+                if not src.auto_detect_duplicates
+                else SmsIntelligenceService._detect_duplicates(
+                    db,
+                    business_id=business.id,
+                    message_hash=msg_hash,
+                    tx_ref=parsed.transaction_reference,
+                    amount=parsed.amount,
+                    direction=parsed.direction,
+                    received_at=rec_at,
+                )
+            )
+            initial_status = (
+                "duplicate"
+                if dup_rec_type
+                in {
+                    "sale_payment",
+                    "purchase_payment",
+                    "account_transfer",
+                    "income_record",
+                    "expense_record",
+                }
+                and parsed.transaction_reference
+                else "pending"
+            )
+
+            cand = TransactionMessageCandidate(
+                business_id=business.id,
+                source_id=src.id,
+                submitted_by_user_id=actor.id,
+                input_method=payload.input_method,
+                message_hash=msg_hash,
+                sanitized_preview=parsed.sanitized_preview,
+                sender_label=item.sender_label,
+                status=initial_status,
+                is_otp_filtered=False,
+                received_at=rec_at,
+                expires_at=exp_at,
+            )
+            db.add(cand)
+            db.flush()
+
+            det = TransactionDetectionResult(
+                business_id=business.id,
+                candidate_id=cand.id,
+                is_financial_transaction=parsed.is_financial_transaction,
+                transaction_category=parsed.transaction_category,
+                direction=parsed.direction,
+                amount=parsed.amount,
+                fee_amount=parsed.fee_amount,
+                reported_balance=parsed.reported_balance,
+                currency=parsed.currency,
+                counterparty_name=parsed.counterparty_name,
+                account_hint=parsed.account_hint,
+                provider_name=parsed.provider_name,
+                transaction_reference=parsed.transaction_reference,
+                transaction_date=rec_at,
+                description=parsed.description,
+                confidence_score=parsed.confidence_score,
+                parser_method="deterministic",
+                duplicate_warning=dup_warning,
+                duplicate_of_candidate_id=dup_cand_id,
+                duplicate_of_record_type=dup_rec_type,
+                duplicate_of_record_id=dup_rec_id,
+            )
+            db.add(det)
+
+            for sug in SmsIntelligenceService._build_match_suggestions(
+                db,
+                business=business,
+                candidate_id=cand.id,
+                direction=parsed.direction,
+                amount=parsed.amount,
+                counterparty=parsed.counterparty_name,
+                provider_name=parsed.provider_name,
+            ):
+                db.add(sug)
+
+            db.flush()
+            created_ids.append(cand.id)
+
+        if created_ids:
+            db.add(
+                AuditLog(
+                    business_id=business.id,
+                    actor_user_id=actor.id,
+                    action="sms_batch.synced",
+                    target_type="sms_processing_source",
+                    target_id=src.id,
+                    details_json=f'{{"ingested":{len(created_ids)},"skipped_duplicates":{skipped_duplicates}}}',
+                )
+            )
+        db.commit()
+
+        candidates = [
+            SmsIntelligenceService.get_candidate(db, business.id, cid)
+            for cid in created_ids
+        ]
+        balance_summary = SmsIntelligenceService.get_balance_summary(db, business)
+        return SmsBatchSyncResponse(
+            ingested_count=len(candidates),
+            skipped_duplicates=skipped_duplicates,
+            otp_filtered_count=otp_filtered_count,
+            ignored_unselected_provider_count=ignored_unselected,
+            candidates=candidates,
+            balance_summary=balance_summary,
+        )

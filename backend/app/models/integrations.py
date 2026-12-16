@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+import json
 import uuid
 
 from sqlalchemy import (
@@ -65,6 +66,21 @@ class SmsProcessingSource(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     auto_detect_duplicates: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True
     )
+    selected_providers_json: Mapped[str | None] = mapped_column(
+        Text, nullable=True, default='["telebirr","cbe"]'
+    )
+
+    @property
+    def selected_providers(self) -> list[str]:
+        if not self.selected_providers_json:
+            return ["telebirr", "cbe"]
+        try:
+            data = json.loads(self.selected_providers_json)
+            if isinstance(data, list):
+                return [str(x).strip().lower() for x in data if str(x).strip()]
+        except (ValueError, TypeError):
+            pass
+        return ["telebirr", "cbe"]
 
 
 class TransactionMessageCandidate(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -166,6 +182,7 @@ class TransactionDetectionResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     fee_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    reported_balance: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     counterparty_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     account_hint: Mapped[str | None] = mapped_column(String(80), nullable=True)

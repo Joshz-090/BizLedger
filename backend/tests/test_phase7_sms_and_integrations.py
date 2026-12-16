@@ -346,3 +346,109 @@ def test_integrations_encryption_hmac_webhooks_csv_and_rbac_isolation(
         ).status_code
         == 403
     )
+
+
+def test_sms_auto_sync_batch_provider_filtering_and_live_balance_sum(
+    client: TestClient,
+) -> None:
+    headers, biz_id = _bootstrap(client, email="sms_auto@bizledger.et")
+
+    # Configure android_sms_limited with consent + selected providers [telebirr, cbe]
+    cfg = client.patch(
+        f"/api/v1/businesses/{biz_id}/sms-intelligence/sources/android_sms_limited",
+        headers=headers,
+        json={
+            "consent_granted": True,
+            "is_enabled": True,
+            "filter_otp": True,
+            "selected_providers": ["telebirr", "cbe"],
+        },
+    )
+    assert cfg.status_code == 200
+    assert cfg.json()["data"]["selected_providers"] == ["telebirr", "cbe"]
+
+    # Sync batch with:
+    # - 2 Telebirr messages (older balance 10000, newer balance 12450.50 -> latest wins)
+    # - 1 CBE message (account ****1234, balance 48200.00)
+    # - 1 OTP message (ignored locally / counted)
+    # - 1 Awash Bank message (unselected -> ignored)
+    batch = client.post(
+        f"/api/v1/businesses/{biz_id}/sms-intelligence/sync-batch",
+        headers=headers,
+        json={
+            "input_method": "android_sms_limited",
+            "messages": [
+                {
+                    "sender_label": "127",
+                    "received_at": "2026-12-16T08:00:00Z",
+                    "message_text": "You have received ETB 1,000.00 from Dawit via Telebirr. Your transaction number is TB1001. Your current balance is ETB 10,000.00.",
+                },
+                {
+                    "sender_label": "Telebirr",
+                    "received_at": "2026-12-16T10:00:00Z",
+                    "message_text": "You have received ETB 2,450.50 from Sara via Telebirr. Your transaction number is TB1002. Your current E-Money Account balance is ETB 12,450.50.",
+                },
+                {
+                    "sender_label": "CBE",
+                    "received_at": "2026-12-16T11:00:00Z",
+                    "message_text": "Dear Customer, your Account 1000*****1234 has been credited with ETB 15,000.00 on 16-Dec-2026. Your Current Balance is ETB 48,200.00. Ref: FT26350ABC12",
+                },
+                {
+                    "sender_label": "Telebirr",
+                    "received_at": "2026-12-16T11:05:00Z",
+                    "message_text": "Your Telebirr OTP verification code is 551209. Do not share.",
+                },
+                {
+                    "sender_label": "AwashBank",
+                    "received_at": "2026-12-16T11:10:00Z",
+                    "message_text": "Awash Bank: Account 0132*****9988 credited with ETB 9,000.00. Available Balance is ETB 90,000.00. Ref: AW7712",
+                },
+            ],
+        },
+    )
+    assert batch.status_code == 200
+    data = batch.json()["data"]
+    assert data["ingested_count"] == 3
+    assert data["otp_filtered_count"] == 1
+    assert data["ignored_unselected_provider_count"] == 1
+    assert data["skipped_duplicates"] == 0
+
+    bal = data["balance_summary"]
+    assert bal["total_balance"] == "60650.50"  # 12450.50 + 48200.00
+    assert len(bal["accounts"]) == 2
+
+    # Re-sending the exact same batch is idempotent (skipped as duplicates)
+    batch2 = client.post(
+        f"/api/v1/businesses/{biz_id}/sms-intelligence/sync-batch",
+        headers=headers,
+        json={
+            "input_method": "android_sms_limited",
+            "messages": [
+                {
+                    "sender_label": "Telebirr",
+                    "received_at": "2026-12-16T10:00:00Z",
+                    "message_text": "You have received ETB 2,450.50 from Sara via Telebirr. Your transaction number is TB1002. Your current E-Money Account balance is ETB 12,450.50.",
+                }
+            ],
+        },
+    )
+    assert batch2.status_code == 200
+    assert batch2.json()["data"]["ingested_count"] == 0
+    assert batch2.json()["data"]["skipped_duplicates"] == 1
+
+    # Narrowing selected_providers to telebirr only updates GET /balances sum cleanly
+    assert (
+        client.patch(
+            f"/api/v1/businesses/{biz_id}/sms-intelligence/sources/android_sms_limited",
+            headers=headers,
+            json={"selected_providers": ["telebirr"]},
+        ).status_code
+        == 200
+    )
+    bal_only_tb = client.get(
+        f"/api/v1/businesses/{biz_id}/sms-intelligence/balances",
+        headers=headers,
+    )
+    assert bal_only_tb.status_code == 200
+    assert bal_only_tb.json()["data"]["total_balance"] == "12450.50"
+    assert len(bal_only_tb.json()["data"]["accounts"]) == 1

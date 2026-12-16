@@ -31,6 +31,12 @@ abstract class IntegrationRepository {
     String candidateId,
     String reason,
   );
+  Future<SmsProviderBalanceSummaryModel> getSmsBalances(String businessId);
+  Future<SmsBatchSyncResultModel> syncSmsBatch(
+    String businessId,
+    List<Map<String, dynamic>> messages, {
+    String inputMethod = 'android_sms_limited',
+  });
   Future<List<IntegrationProviderModel>> listProviders();
   Future<List<BusinessIntegrationModel>> listBusinessIntegrations(
     String businessId,
@@ -144,6 +150,33 @@ class RemoteIntegrationRepository implements IntegrationRepository {
       data: {'reason': reason},
     ) as Map<String, dynamic>;
     return TransactionCandidateModel.fromJson(
+      json['data'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<SmsProviderBalanceSummaryModel> getSmsBalances(
+    String businessId,
+  ) async {
+    final json =
+        await _api.get('/businesses/$businessId/sms-intelligence/balances')
+            as Map<String, dynamic>;
+    return SmsProviderBalanceSummaryModel.fromJson(
+      json['data'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<SmsBatchSyncResultModel> syncSmsBatch(
+    String businessId,
+    List<Map<String, dynamic>> messages, {
+    String inputMethod = 'android_sms_limited',
+  }) async {
+    final json = await _api.post(
+      '/businesses/$businessId/sms-intelligence/sync-batch',
+      data: {'input_method': inputMethod, 'messages': messages},
+    ) as Map<String, dynamic>;
+    return SmsBatchSyncResultModel.fromJson(
       json['data'] as Map<String, dynamic>,
     );
   }

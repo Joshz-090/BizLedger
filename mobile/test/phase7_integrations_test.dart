@@ -67,12 +67,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('SMS Transaction Intelligence'), findsOneWidget);
-      expect(find.text('Telebirr'), findsOneWidget);
+      expect(find.text('ETB 60,650.50'), findsOneWidget);
+      expect(find.text('Telebirr'), findsWidgets);
       expect(find.text('ETB 3,500.00 • customer_payment'), findsOneWidget);
 
-      await tester.tap(find.text('Consent & Privacy'));
+      await tester.tap(find.text('Auto-Sync & Banks'));
       await tester.pumpAndSettle();
-      expect(find.text('Privacy-First Processing'), findsOneWidget);
+      expect(find.text('Automatic Background SMS Reader'), findsOneWidget);
+      expect(
+        find.text('Select Business Banks & Wallets to Read'),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
 

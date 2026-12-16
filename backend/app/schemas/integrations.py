@@ -30,6 +30,19 @@ class SmsSourceConfigUpdateRequest(BaseModel):
     retention_days: int | None = Field(default=None, ge=1, le=3650)
     filter_otp: bool | None = None
     auto_detect_duplicates: bool | None = None
+    selected_providers: list[str] | None = None
+
+    @field_validator("selected_providers")
+    @classmethod
+    def clean_providers(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        seen: list[str] = []
+        for item in v:
+            code = item.strip().lower()
+            if code and code not in seen:
+                seen.append(code)
+        return seen
 
 
 class SmsSourceConfigResponse(BaseModel):
@@ -44,6 +57,9 @@ class SmsSourceConfigResponse(BaseModel):
     retention_days: int
     filter_otp: bool
     auto_detect_duplicates: bool
+    selected_providers: list[str] = Field(
+        default_factory=lambda: ["telebirr", "cbe"]
+    )
 
 
 class SmsSubmitMessageRequest(BaseModel):
@@ -87,6 +103,7 @@ class TransactionDetectionResultResponse(BaseModel):
     direction: str
     amount: Decimal | None = None
     fee_amount: Decimal | None = None
+    reported_balance: Decimal | None = None
     currency: str | None = None
     counterparty_name: str | None = None
     account_hint: str | None = None
@@ -156,6 +173,56 @@ class RejectSmsCandidateRequest(BaseModel):
 
 class SmsPurgeResponse(BaseModel):
     deleted_count: int
+
+
+class SmsBatchItemRequest(BaseModel):
+    message_text: str = Field(min_length=3, max_length=2000)
+    sender_label: str | None = Field(default=None, max_length=120)
+    received_at: datetime | None = None
+
+    @field_validator("message_text")
+    @classmethod
+    def clean_msg(cls, v: str) -> str:
+        c = v.strip()
+        if len(c) < 3:
+            raise ValueError("Message text cannot be blank")
+        return c
+
+    @field_validator("sender_label")
+    @classmethod
+    def clean_sender(cls, v: str | None) -> str | None:
+        return _clean_opt(v)
+
+
+class SmsBatchSyncRequest(BaseModel):
+    input_method: SmsInputMethod = "android_sms_limited"
+    messages: list[SmsBatchItemRequest] = Field(default_factory=list, max_length=100)
+
+
+class SmsAccountBalanceResponse(BaseModel):
+    provider_code: str
+    provider_name: str
+    account_hint: str | None = None
+    balance: Decimal
+    currency: str = "ETB"
+    last_message_at: datetime
+    last_transaction_reference: str | None = None
+
+
+class SmsProviderBalanceSummaryResponse(BaseModel):
+    currency: str = "ETB"
+    total_balance: Decimal = Decimal("0.00")
+    selected_providers: list[str] = Field(default_factory=list)
+    accounts: list[SmsAccountBalanceResponse] = Field(default_factory=list)
+
+
+class SmsBatchSyncResponse(BaseModel):
+    ingested_count: int
+    skipped_duplicates: int
+    otp_filtered_count: int
+    ignored_unselected_provider_count: int
+    candidates: list[TransactionCandidateResponse] = Field(default_factory=list)
+    balance_summary: SmsProviderBalanceSummaryResponse
 
 
 # ---------------------------------------------------------------------------

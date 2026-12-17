@@ -2425,7 +2425,10 @@ class _FakeDashboardRepository implements DashboardRepository {
   final FakeIntegrationRepository intRepo;
 
   @override
-  Future<DashboardOverviewModel> getOverview(String businessId) async {
+  Future<DashboardOverviewModel> getOverview(
+    String businessId, {
+    BusinessModel? business,
+  }) async {
     final biz = ref.read(activeBusinessProvider);
     final inv = await invRepo.getSummary(businessId);
     final sales = biz != null && biz.hasPermission('sale:read')

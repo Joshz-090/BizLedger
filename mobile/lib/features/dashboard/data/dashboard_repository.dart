@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/core/api/api_client.dart';
+import 'package:bizledger/core/errors/app_exception.dart';
 import 'package:bizledger/features/analytics/domain/analytics_model.dart';
 import 'package:bizledger/features/authentication/data/auth_repository.dart';
+import 'package:bizledger/features/businesses/domain/business_model.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/finance/domain/finance_model.dart';
 import 'package:bizledger/features/integrations/domain/integration_model.dart';
@@ -62,7 +64,10 @@ class DashboardOverviewModel {
 }
 
 abstract class DashboardRepository {
-  Future<DashboardOverviewModel> getOverview(String businessId);
+  Future<DashboardOverviewModel> getOverview(
+    String businessId, {
+    BusinessModel? business,
+  });
 }
 
 class RemoteDashboardRepository implements DashboardRepository {
@@ -71,12 +76,116 @@ class RemoteDashboardRepository implements DashboardRepository {
   final ApiClient _api;
 
   @override
-  Future<DashboardOverviewModel> getOverview(String businessId) async {
-    final json =
-        await _api.get('/businesses/$businessId/dashboard/overview')
-            as Map<String, dynamic>;
-    return DashboardOverviewModel.fromJson(
-      json['data'] as Map<String, dynamic>,
+  Future<DashboardOverviewModel> getOverview(
+    String businessId, {
+    BusinessModel? business,
+  }) async {
+    try {
+      final json =
+          await _api.get('/businesses/$businessId/dashboard/overview')
+              as Map<String, dynamic>;
+      return DashboardOverviewModel.fromJson(
+        json['data'] as Map<String, dynamic>,
+      );
+    } on AppException catch (exc) {
+      if (exc.statusCode != 404) rethrow;
+      return _fallbackParallelFetch(businessId, business);
+    }
+  }
+
+  Future<DashboardOverviewModel> _fallbackParallelFetch(
+    String businessId,
+    BusinessModel? business,
+  ) async {
+    Future<T?> safeOpt<T>(
+      bool allowed,
+      Future<T> Function() loader,
+    ) async {
+      if (!allowed) return null;
+      try {
+        return await loader();
+      } on AppException catch (e) {
+        if (e.statusCode == 403 || e.statusCode == 404) return null;
+        rethrow;
+      }
+    }
+
+    final invFut = _api
+        .get('/businesses/$businessId/inventory/summary')
+        .then(
+          (j) => InventorySummaryModel.fromJson(
+            (j as Map<String, dynamic>)['data'] as Map<String, dynamic>,
+          ),
+        );
+    final salesFut = safeOpt<SalesSummaryModel>(
+      business == null || business.hasPermission('sale:read'),
+      () async {
+        final j =
+            await _api.get('/businesses/$businessId/sales/summary')
+                as Map<String, dynamic>;
+        return SalesSummaryModel.fromJson(j['data'] as Map<String, dynamic>);
+      },
+    );
+    final purFut = safeOpt<PurchasesSummaryModel>(
+      business == null || business.hasPermission('purchase:read'),
+      () async {
+        final j =
+            await _api.get('/businesses/$businessId/purchases/summary')
+                as Map<String, dynamic>;
+        return PurchasesSummaryModel.fromJson(
+          j['data'] as Map<String, dynamic>,
+        );
+      },
+    );
+    final finFut = safeOpt<FinanceSummaryModel>(
+      business == null || business.hasPermission('finance:read'),
+      () async {
+        final j =
+            await _api.get('/businesses/$businessId/finance/summary')
+                as Map<String, dynamic>;
+        return FinanceSummaryModel.fromJson(j['data'] as Map<String, dynamic>);
+      },
+    );
+    final anaFut = safeOpt<DashboardAnalyticsModel>(
+      business == null || business.hasPermission('analytics:read'),
+      () async {
+        final j =
+            await _api.get(
+                  '/businesses/$businessId/analytics/dashboard',
+                  queryParameters: const {'preset': 'this_month'},
+                )
+                as Map<String, dynamic>;
+        return DashboardAnalyticsModel.fromJson(
+          j['data'] as Map<String, dynamic>,
+        );
+      },
+    );
+    final smsFut = safeOpt<SmsProviderBalanceSummaryModel>(
+      business == null || business.hasPermission('sms:read'),
+      () async {
+        final j =
+            await _api.get('/businesses/$businessId/sms-intelligence/balances')
+                as Map<String, dynamic>;
+        return SmsProviderBalanceSummaryModel.fromJson(
+          j['data'] as Map<String, dynamic>,
+        );
+      },
+    );
+
+    final inv = await invFut;
+    final sales = await salesFut;
+    final pur = await purFut;
+    final fin = await finFut;
+    final ana = await anaFut;
+    final sms = await smsFut;
+
+    return DashboardOverviewModel(
+      inventorySummary: inv,
+      salesSummary: sales,
+      purchasesSummary: pur,
+      financeSummary: fin,
+      dashboardAnalytics: ana,
+      smsBalances: sms,
     );
   }
 }
@@ -90,5 +199,7 @@ final dashboardOverviewProvider = FutureProvider<DashboardOverviewModel?>((
 ) async {
   final activeBiz = ref.watch(activeBusinessProvider);
   if (activeBiz == null) return null;
-  return ref.read(dashboardRepositoryProvider).getOverview(activeBiz.id);
+  return ref
+      .read(dashboardRepositoryProvider)
+      .getOverview(activeBiz.id, business: activeBiz);
 });

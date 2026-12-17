@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -32,18 +33,19 @@ class AIAssistantHomeScreen extends ConsumerWidget {
     final insightsAsync = ref.watch(aiInsightsProvider);
     final canUse = biz.hasPermission('ai:use');
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Business Assistant'),
+        title: Text(s.tr('AI Business Assistant')),
         actions: [
           IconButton(
-            tooltip: 'Action Proposals',
+            tooltip: s.tr('Action Proposals'),
             onPressed: () => context.push('/ai/proposals'),
             icon: const Icon(Icons.approval_outlined),
           ),
           IconButton(
-            tooltip: 'AI Usage & Settings',
+            tooltip: s.tr('AI Usage & Settings'),
             onPressed: () => context.push('/ai/settings'),
             icon: const Icon(Icons.tune_rounded),
           ),
@@ -54,7 +56,7 @@ class AIAssistantHomeScreen extends ConsumerWidget {
               heroTag: 'ai_new_chat_fab',
               onPressed: () => _startNewConversation(context, ref, biz.id),
               icon: const Icon(Icons.auto_awesome_rounded),
-              label: const Text('New Chat'),
+              label: Text(s.tr('New Chat')),
             )
           : null,
       body: RefreshIndicator(
@@ -89,7 +91,7 @@ class AIAssistantHomeScreen extends ConsumerWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.approval_outlined),
-                title: const Text('AI Action Proposals'),
+                title: Text(s.tr('AI Action Proposals')),
                 subtitle: const Text(
                   'Review, approve, or reject proposed stock adjustments, expenses & purchases.',
                 ),

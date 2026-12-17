@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
 import 'package:bizledger/features/products/data/product_repository.dart';
 import 'package:bizledger/features/products/domain/product_model.dart';
@@ -194,6 +195,7 @@ class ProductActions {
     _ref.invalidate(productsProvider);
     _ref.invalidate(productDetailProvider(productId));
     _ref.invalidate(inventorySummaryProvider);
+    _ref.invalidate(dashboardOverviewProvider);
     _ref.invalidate(inventoryMovementsProvider(null));
     _ref.invalidate(inventoryMovementsProvider(productId));
   }

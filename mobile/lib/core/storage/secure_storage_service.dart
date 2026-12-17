@@ -12,6 +12,7 @@ class SecureStorageService {
   static const _keyAccessToken = 'bizledger_access_token';
   static const _keyActiveBusinessId = 'bizledger_active_business_id';
   static const _keyThemeMode = 'bizledger_theme_mode';
+  static const _keyLanguageCode = 'bizledger_language_code';
 
   Future<void> saveAccessToken(String? token) async {
     if (token == null || token.isEmpty) {
@@ -46,6 +47,12 @@ class SecureStorageService {
       _ => ThemeMode.system,
     };
   }
+
+  Future<void> saveLanguageCode(String code) async {
+    await _storage.write(key: _keyLanguageCode, value: code);
+  }
+
+  Future<String?> readLanguageCode() => _storage.read(key: _keyLanguageCode);
 
   Future<void> clearAuthSession() async {
     await _storage.delete(key: _keyAccessToken);

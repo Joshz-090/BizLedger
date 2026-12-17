@@ -3,8 +3,8 @@
 from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import (
     InsufficientStockError,
@@ -12,7 +12,7 @@ from app.core.exceptions import (
     ValidationDomainError,
 )
 from app.models.business import Business
-from app.models.catalog import Product
+from app.models.catalog import Product, ProductCategory
 from app.models.inventory import InventoryMovement
 from app.models.user import User
 from app.repositories.category_repository import CategoryRepository
@@ -304,46 +304,110 @@ class InventoryService:
 
     @staticmethod
     def get_summary(db: Session, business: Business) -> InventorySummaryResponse:
-        """Compute Phase 1 inventory overview metrics from live products and ledger."""
-        all_products = ProductRepository.list_all_for_summary(db, business.id)
-        active_categories = CategoryRepository.list_by_business(
-            db, business.id, include_archived=False
+        """Compute inventory overview metrics using SQL aggregates instead of loading all rows."""
+        agg = db.execute(
+            select(
+                func.coalesce(
+                    func.sum(case((Product.is_archived.is_(False), 1), else_=0)), 0
+                ),
+                func.coalesce(
+                    func.sum(case((Product.is_archived.is_(True), 1), else_=0)), 0
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Product.is_archived.is_(False))
+                                & (Product.current_stock <= 0),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Product.is_archived.is_(False))
+                                & (Product.current_stock <= Product.min_stock_threshold),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (Product.is_archived.is_(False), Product.current_stock),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Product.is_archived.is_(False))
+                                & (Product.current_stock > 0),
+                                Product.current_stock
+                                * case(
+                                    (Product.weighted_avg_cost > 0, Product.weighted_avg_cost),
+                                    else_=Product.purchase_cost,
+                                ),
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+            ).where(Product.business_id == business.id)
+        ).one()
+
+        total_categories = int(
+            db.scalar(
+                select(func.count(ProductCategory.id)).where(
+                    ProductCategory.business_id == business.id,
+                    ProductCategory.is_archived.is_(False),
+                )
+            )
+            or 0
         )
-        active_products = [p for p in all_products if not p.is_archived]
-        archived_count = len(all_products) - len(active_products)
 
-        total_stock_qty = Decimal("0.000")
-        total_cost_value = Decimal("0.00")
-        low_stock_products: list[ProductResponse] = []
-        out_of_stock_count = 0
-
-        for product in active_products:
-            stock = Decimal(product.current_stock)
-            cost = Decimal(product.weighted_avg_cost)
-            if cost <= Decimal("0") and Decimal(product.purchase_cost) > Decimal("0"):
-                cost = Decimal(product.purchase_cost)
-            total_stock_qty += stock
-            if stock > Decimal("0"):
-                total_cost_value += stock * cost
-            if stock <= Decimal("0"):
-                out_of_stock_count += 1
-            if stock <= Decimal(product.min_stock_threshold):
-                low_stock_products.append(to_product_response(product))
-
-        total_cost_value = total_cost_value.quantize(Decimal("0.01"))
+        low_stock_rows = list(
+            db.scalars(
+                select(Product)
+                .options(joinedload(Product.category))
+                .where(
+                    Product.business_id == business.id,
+                    Product.is_archived.is_(False),
+                    Product.current_stock <= Product.min_stock_threshold,
+                )
+                .order_by(Product.current_stock.asc(), Product.name.asc())
+                .limit(10)
+            )
+            .unique()
+            .all()
+        )
         recent_rows, _ = InventoryRepository.list_by_business(db, business.id, limit=10, offset=0)
 
         return InventorySummaryResponse(
             business_id=business.id,
             currency=business.default_currency,
-            total_products=len(active_products),
-            total_categories=len(active_categories),
-            archived_products=archived_count,
-            low_stock_count=len(low_stock_products),
-            out_of_stock_count=out_of_stock_count,
-            total_stock_quantity=total_stock_qty.quantize(Decimal("0.001")),
-            total_inventory_cost_value=total_cost_value,
-            low_stock_products=low_stock_products[:10],
+            total_products=int(agg[0] or 0),
+            total_categories=total_categories,
+            archived_products=int(agg[1] or 0),
+            low_stock_count=int(agg[3] or 0),
+            out_of_stock_count=int(agg[2] or 0),
+            total_stock_quantity=Decimal(agg[4] or 0).quantize(Decimal("0.001")),
+            total_inventory_cost_value=Decimal(agg[5] or 0).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            ),
+            low_stock_products=[to_product_response(p) for p in low_stock_rows],
             recent_movements=[to_movement_response(m) for m in recent_rows],
         )
 

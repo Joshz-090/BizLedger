@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/core/api/api_client.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 
-/// Screen 2: Welcome onboarding screen with clear BizLedger identity.
+/// Screen 2: Welcome onboarding screen with English/Amharic toggle and BizLedger identity.
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 
@@ -13,6 +14,7 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final config = ref.watch(appConfigProvider);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -33,41 +35,42 @@ class WelcomeScreen extends ConsumerWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SizedBox(height: 16),
-                          const Align(
-                            alignment: Alignment.centerLeft,
-                            child: BizLedgerLogo(size: 64),
+                          const SizedBox(height: 8),
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              BizLedgerLogo(size: 60),
+                              LanguageToggleChip(),
+                            ],
                           ),
                           const SizedBox(height: 24),
                           Text(
-                            'Run your business\nwith clarity.',
+                            s.welcomeHeadline,
                             style: theme.textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.w800,
-                              letterSpacing: -0.8,
-                              height: 1.12,
+                              letterSpacing: -0.6,
+                              height: 1.18,
                             ),
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            'Track products, units, pricing in ETB, and an auditable stock ledger across one or more businesses.',
+                            s.welcomeSubtitle,
                             style: theme.textTheme.bodyLarge?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                               height: 1.45,
                             ),
                           ),
                           const SizedBox(height: 24),
-                          const _FeatureHighlight(
+                          _FeatureHighlight(
                             icon: Icons.storefront_rounded,
-                            title: 'Multi-Business Ready',
-                            subtitle:
-                                'Manage separate shops or warehouses under one account.',
+                            title: s.featureMultiBizTitle,
+                            subtitle: s.featureMultiBizSub,
                           ),
                           const SizedBox(height: 12),
-                          const _FeatureHighlight(
+                          _FeatureHighlight(
                             icon: Icons.inventory_2_rounded,
-                            title: 'Ledger-Backed Inventory',
-                            subtitle:
-                                'Every opening stock and manual adjustment is recorded with full accountability.',
+                            title: s.featureLedgerTitle,
+                            subtitle: s.featureLedgerSub,
                           ),
                           if (!config.isSupabaseConfigured) ...[
                             const SizedBox(height: 18),
@@ -77,11 +80,24 @@ class WelcomeScreen extends ConsumerWidget {
                                 color: theme.colorScheme.errorContainer,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Text(
-                                'Supabase environment keys are not set yet. Run with --dart-define-from-file=env.json to enable live auth.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onErrorContainer,
-                                ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      s.errServiceNotReady,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onErrorContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -93,12 +109,12 @@ class WelcomeScreen extends ConsumerWidget {
                         children: [
                           FilledButton(
                             onPressed: () => context.push('/register'),
-                            child: const Text('Create Account'),
+                            child: Text(s.createAccount),
                           ),
                           const SizedBox(height: 12),
                           OutlinedButton(
                             onPressed: () => context.push('/login'),
-                            child: const Text('Sign In'),
+                            child: Text(s.signIn),
                           ),
                         ],
                       ),

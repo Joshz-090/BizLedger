@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -26,6 +27,7 @@ class AnalyticsDateFilterBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final win = ref.watch(analyticsWindowProvider);
+    final s = ref.watch(appStringsProvider);
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -36,7 +38,7 @@ class AnalyticsDateFilterBar extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
-                label: Text(item.$2),
+                label: Text(s.tr(item.$2)),
                 selected: win.preset == item.$1,
                 onSelected: (_) => ref
                     .read(analyticsWindowProvider.notifier)
@@ -50,7 +52,7 @@ class AnalyticsDateFilterBar extends ConsumerWidget {
                       win.startDate != null &&
                       win.endDate != null
                   ? '${Formatters.dateOnly(win.startDate!)} - ${Formatters.dateOnly(win.endDate!)}'
-                  : 'Custom',
+                  : s.tr('Custom'),
             ),
             onPressed: () async {
               final now = DateTime.now();
@@ -96,9 +98,10 @@ class AnalyticsHubScreen extends ConsumerWidget {
 
     final dashAsync = ref.watch(dashboardAnalyticsProvider);
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports & Analytics')),
+      appBar: AppBar(title: Text(s.tr('Reports & Analytics'))),
       body: Column(
         children: [
           const AnalyticsDateFilterBar(),
@@ -152,7 +155,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                             childAspectRatio: cols == 3 ? 1.32 : 1.05,
                             children: [
                               MetricCard(
-                                label: 'Net Sales Revenue',
+                                label: s.tr('Net Sales Revenue'),
                                 value: Formatters.money(
                                   dash.totalRevenueNet,
                                   currency: dash.currency,
@@ -165,13 +168,13 @@ class AnalyticsHubScreen extends ConsumerWidget {
                                 onTap: () => context.push('/analytics/sales'),
                               ),
                               MetricCard(
-                                label: 'Net Profit',
+                                label: s.tr('Net Profit'),
                                 value: Formatters.money(
                                   dash.netProfit,
                                   currency: dash.currency,
                                 ),
                                 subtitle: dash.netProfitMarginPct != null
-                                    ? 'Margin ${dash.netProfitMarginPct!.toStringAsFixed(1)}%'
+                                    ? s.marginSubtitle(dash.netProfitMarginPct!)
                                     : 'Gross: ${Formatters.money(dash.grossProfit, currency: dash.currency)}',
                                 icon: Icons.pie_chart_outline_rounded,
                                 accentColor: dash.netProfit >= Decimal.zero
@@ -180,7 +183,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                                 onTap: () => context.push('/analytics/pnl'),
                               ),
                               MetricCard(
-                                label: 'Liquid Cash & Bank',
+                                label: s.tr('Liquid Cash & Bank'),
                                 value: Formatters.money(
                                   dash.totalLiquidBalance,
                                   currency: dash.currency,
@@ -192,7 +195,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                                     context.push('/analytics/cash-flow'),
                               ),
                               MetricCard(
-                                label: 'Operating Expenses',
+                                label: s.tr('Operating Expenses'),
                                 value: Formatters.money(
                                   dash.totalExpenses,
                                   currency: dash.currency,
@@ -205,7 +208,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                                     context.push('/analytics/expenses'),
                               ),
                               MetricCard(
-                                label: 'Inventory Value (WAC)',
+                                label: s.tr('Inventory Value (WAC)'),
                                 value: Formatters.money(
                                   dash.inventoryValueWac,
                                   currency: dash.currency,
@@ -217,7 +220,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                                     context.push('/analytics/inventory'),
                               ),
                               MetricCard(
-                                label: 'Receivables / Payables',
+                                label: s.tr('Receivables / Payables'),
                                 value: Formatters.money(
                                   dash.customerReceivables,
                                   currency: dash.currency,
@@ -234,7 +237,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 20),
                       Text(
-                        'Detailed Reports',
+                        s.tr('Detailed Reports'),
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),

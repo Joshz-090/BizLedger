@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/notifications/domain/notification_model.dart';
@@ -24,11 +26,12 @@ class NotificationsScreen extends ConsumerWidget {
       );
     }
 
+    final s = ref.watch(appStringsProvider);
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Notifications & Alerts'),
+          title: Text(s.tr('Notifications & Alerts')),
           actions: [
             IconButton(
               tooltip: 'Scan Business Alerts',
@@ -38,18 +41,13 @@ class NotificationsScreen extends ConsumerWidget {
                   final res =
                       await ref.read(notificationActionsProvider).scanAlerts();
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Scan complete: ${res.createdCount} new alerts (${res.totalUnread} unread).',
-                      ),
-                    ),
+                  showAppSnackBar(
+                    context,
+                    'Scan complete: ${res.createdCount} new alerts (${res.totalUnread} unread).',
                   );
                 } catch (exc) {
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('$exc')),
-                  );
+                  showAppSnackBar(context, exc.toString(), isError: true);
                 }
               },
             ),
@@ -61,24 +59,21 @@ class NotificationsScreen extends ConsumerWidget {
                   final count =
                       await ref.read(notificationActionsProvider).markAllRead();
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Marked $count notifications as read.'),
-                    ),
+                  showAppSnackBar(
+                    context,
+                    'Marked $count notifications as read.',
                   );
                 } catch (exc) {
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('$exc')),
-                  );
+                  showAppSnackBar(context, exc.toString(), isError: true);
                 }
               },
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Alerts'),
-              Tab(text: 'Preferences'),
+              Tab(text: s.tr('Alerts')),
+              Tab(text: s.tr('Preferences')),
             ],
           ),
         ),

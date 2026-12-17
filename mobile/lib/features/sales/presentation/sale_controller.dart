@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/customers/presentation/customer_controller.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
 import 'package:bizledger/features/products/presentation/product_controller.dart';
 import 'package:bizledger/features/sales/data/sale_repository.dart';
@@ -143,6 +144,7 @@ class SalesNotifier extends AutoDisposeAsyncNotifier<PaginatedSalesState> {
     ref.invalidate(salesSummaryProvider);
     ref.invalidate(productsProvider);
     ref.invalidate(inventorySummaryProvider);
+    ref.invalidate(dashboardOverviewProvider);
     ref.invalidate(inventoryMovementsProvider);
     ref.invalidate(customersProvider);
     if (saleId != null) {

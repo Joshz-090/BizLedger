@@ -1,37 +1,56 @@
 import 'package:decimal/decimal.dart';
 
+import 'package:bizledger/core/l10n/app_strings.dart';
+
 /// Reusable form field validators across BizLedger screens.
 class Validators {
-  static String? requiredText(String? value, {String label = 'This field', int minLength = 1}) {
+  static String? requiredText(
+    String? value, {
+    String label = 'This field',
+    int minLength = 1,
+    AppStrings? strings,
+  }) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) {
-      return '$label is required';
+      return strings?.fieldRequired(label) ?? '$label is required';
     }
     if (trimmed.length < minLength) {
-      return '$label must be at least $minLength characters';
+      return strings?.fieldMinLength(label, minLength) ??
+          '$label must be at least $minLength characters';
     }
     return null;
   }
 
-  static String? email(String? value, {bool required = true}) {
+  static String? email(String? value, {bool required = true, AppStrings? strings}) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) {
-      return required ? 'Email is required' : null;
+      return required ? (strings?.emailRequired ?? 'Email is required') : null;
     }
     final regex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
     if (!regex.hasMatch(trimmed)) {
-      return 'Enter a valid email address';
+      return strings?.emailInvalid ?? 'Enter a valid email address';
     }
     return null;
   }
 
-  static String? password(String? value) {
+  static String? password(String? value, {AppStrings? strings}) {
     final raw = value ?? '';
     if (raw.isEmpty) {
-      return 'Password is required';
+      return strings?.passwordRequired ?? 'Password is required';
     }
     if (raw.length < 8) {
-      return 'Password must be at least 8 characters';
+      return strings?.passwordMin8 ?? 'Password must be at least 8 characters';
+    }
+    return null;
+  }
+
+  static String? confirmPassword(
+    String? value,
+    String original, {
+    AppStrings? strings,
+  }) {
+    if (value != original) {
+      return strings?.passwordsDoNotMatch ?? 'Passwords do not match';
     }
     return null;
   }

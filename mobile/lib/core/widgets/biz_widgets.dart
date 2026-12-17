@@ -1,7 +1,11 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/app_strings.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 
 /// Brand mark used on Splash, Welcome, and Auth headers.
 class BizLedgerLogo extends StatelessWidget {
@@ -40,7 +44,7 @@ class BizLedgerLogo extends StatelessWidget {
 }
 
 /// Visual badge showing product stock health or archive state.
-class StockStatusBadge extends StatelessWidget {
+class StockStatusBadge extends ConsumerWidget {
   const StockStatusBadge({
     super.key,
     required this.currentStock,
@@ -53,27 +57,28 @@ class StockStatusBadge extends StatelessWidget {
   final bool isArchived;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     if (isArchived) {
       return _BadgePill(
-        label: 'Archived',
+        label: s.tr('Archived'),
         color: Theme.of(context).colorScheme.outline,
       );
     }
     if (currentStock <= Decimal.zero) {
-      return const _BadgePill(
-        label: 'Out of Stock',
+      return _BadgePill(
+        label: s.tr('Out of Stock'),
         color: AppTheme.errorRed,
       );
     }
     if (isLowStock) {
-      return const _BadgePill(
-        label: 'Low Stock',
+      return _BadgePill(
+        label: s.tr('Low Stock'),
         color: AppTheme.warningAmber,
       );
     }
-    return const _BadgePill(
-      label: 'In Stock',
+    return _BadgePill(
+      label: s.tr('In Stock'),
       color: AppTheme.successGreen,
     );
   }
@@ -209,11 +214,25 @@ void showAppSnackBar(
   String message, {
   bool isError = false,
 }) {
+  AppStrings strings = const AppStrings(AppLanguage.en);
+  try {
+    strings = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(appStringsProvider);
+  } catch (_) {
+    // Fallback to English if shown outside ProviderScope.
+  }
+
+  final display = isError
+      ? ErrorTranslator.toUserMessage(message, strings)
+      : strings.tr(message);
+
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
-      content: Text(message),
+      content: Text(display),
       behavior: SnackBarBehavior.floating,
       backgroundColor: isError ? AppTheme.errorRed : null,
     ),

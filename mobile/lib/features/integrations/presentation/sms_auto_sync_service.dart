@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/integrations/data/integration_repository.dart';
 import 'package:bizledger/features/integrations/data/sms_native_bridge.dart';
 import 'package:bizledger/features/integrations/domain/integration_model.dart';
@@ -197,6 +198,7 @@ class SmsAutoSyncController {
 
       _ref.invalidate(smsBalancesProvider);
       _ref.invalidate(smsCandidatesProvider);
+      _ref.invalidate(dashboardOverviewProvider);
       return result;
     } finally {
       _syncing = false;

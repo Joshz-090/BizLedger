@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/validators.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/features/authentication/presentation/auth_controller.dart';
 
-/// Screen 4: User login screen backed by Supabase Auth + FastAPI sync.
+/// Screen 4: User sign-in screen supporting English & Amharic with plain-language error guidance.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -20,7 +22,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isSubmitting = false;
-  String? _errorMessage;
+  Object? _lastError;
 
   @override
   void dispose() {
@@ -34,7 +36,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _isSubmitting = true;
-      _errorMessage = null;
+      _lastError = null;
     });
     try {
       await ref.read(authControllerProvider.notifier).signIn(
@@ -43,8 +45,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
     } catch (exc) {
       if (mounted) {
-        setState(() => _errorMessage = exc.toString());
-        showAppSnackBar(context, exc.toString(), isError: true);
+        final s = ref.read(appStringsProvider);
+        final friendly = ErrorTranslator.toUserMessage(exc, s);
+        setState(() => _lastError = exc);
+        showAppSnackBar(context, friendly, isError: true);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -54,8 +58,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
+    final errorText =
+        _lastError == null ? null : ErrorTranslator.toUserMessage(_lastError!, s);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign In')),
+      appBar: AppBar(
+        title: Text(s.signIn),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: LanguageToggleChip(),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -73,14 +89,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 18),
                     Text(
-                      'Welcome back',
+                      s.welcomeBack,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Sign in to access your BizLedger workspace.',
+                      s.signInSubtitle,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -90,11 +106,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Email Address',
-                        prefixIcon: Icon(Icons.email_outlined),
+                      decoration: InputDecoration(
+                        labelText: s.emailAddress,
+                        prefixIcon: const Icon(Icons.email_outlined),
                       ),
-                      validator: (v) => Validators.email(v),
+                      validator: (v) => Validators.email(v, strings: s),
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -103,7 +119,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: s.password,
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
@@ -116,29 +132,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         ),
                       ),
-                      validator: Validators.password,
+                      validator: (v) => Validators.password(v, strings: s),
                     ),
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: () => context.push('/forgot-password'),
-                        child: const Text('Forgot password?'),
+                        child: Text(s.forgotPassword),
                       ),
                     ),
                     const SizedBox(height: 14),
-                    if (_errorMessage != null) ...[
+                    if (errorText != null) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.errorContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          _errorMessage!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onErrorContainer,
-                          ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 20,
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                errorText,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -154,17 +184,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Sign In'),
+                          : Text(s.signIn),
                     ),
                     const SizedBox(height: 16),
                     Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text("Don't have an account?"),
+                        Text(s.noAccountYet),
                         TextButton(
                           onPressed: () => context.go('/register'),
-                          child: const Text('Register'),
+                          child: Text(s.register),
                         ),
                       ],
                     ),

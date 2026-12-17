@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizledger/core/l10n/app_strings.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/features/authentication/presentation/auth_controller.dart';
 import 'package:bizledger/features/authentication/presentation/theme_controller.dart';
@@ -43,11 +45,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeControllerProvider);
+    final currentLang = ref.watch(localeControllerProvider);
+    final s = ref.watch(appStringsProvider);
     final user = ref.watch(authControllerProvider).user;
     final activeBiz = ref.watch(activeBusinessProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(s.settings)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -73,7 +77,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           const SizedBox(height: 16),
           Text(
-            'Active Business',
+            s.tr('Active Business'),
             style: theme.textTheme.labelLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -90,27 +94,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
-                      '${activeBiz.businessType} • ${activeBiz.defaultCurrency} • Role: ${activeBiz.roleCode}',
+                      '${activeBiz.businessType} • ${activeBiz.defaultCurrency} • ${s.roleSubtitle(activeBiz.roleCode)}',
                     ),
                     trailing: TextButton(
                       onPressed: () => context.push('/businesses/select'),
-                      child: const Text('Switch'),
+                      child: Text(s.tr('Switch')),
                     ),
                   ),
                   if (activeBiz.hasPermission('business:update')) ...[
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.edit_note_rounded),
-                      title: const Text('Edit Business Details'),
+                      title: Text(s.tr('Edit Business Details')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/businesses/active/edit'),
                     ),
                     const Divider(height: 1),
                     SwitchListTile(
                       secondary: const Icon(Icons.rule_folder_outlined),
-                      title: const Text('Allow Negative Stock'),
-                      subtitle: const Text(
-                        'Permit stock adjustments below zero when explicitly required',
+                      title: Text(s.tr('Allow Negative Stock')),
+                      subtitle: Text(
+                        s.tr('Permit stock adjustments below zero when explicitly required'),
                       ),
                       value: activeBiz.allowNegativeStock,
                       onChanged: _updatingPolicy ? null : _toggleNegativeStock,
@@ -120,8 +124,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.group_outlined),
-                      title: const Text('Team & Roles'),
-                      subtitle: const Text('Manage members, invitations, and audit logs'),
+                      title: Text(s.tr('Team & Roles')),
+                      subtitle: Text(s.tr('Manage members, invitations, and audit logs')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/team'),
                     ),
@@ -130,7 +134,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.people_outline_rounded),
-                      title: const Text('Customers'),
+                      title: Text(s.tr('Customers')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/customers'),
                     ),
@@ -139,7 +143,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.local_shipping_outlined),
-                      title: const Text('Suppliers'),
+                      title: Text(s.tr('Suppliers')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/suppliers'),
                     ),
@@ -148,7 +152,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.fact_check_outlined),
-                      title: const Text('Inventory Ledger'),
+                      title: Text(s.tr('Inventory Ledger')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/inventory'),
                     ),
@@ -157,7 +161,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.account_balance_outlined),
-                      title: const Text('Financial Management'),
+                      title: Text(s.tr('Financial Management')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/finance'),
                     ),
@@ -166,7 +170,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.analytics_outlined),
-                      title: const Text('Reports & Analytics'),
+                      title: Text(s.tr('Reports & Analytics')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/analytics'),
                     ),
@@ -175,7 +179,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.auto_awesome_outlined),
-                      title: const Text('AI Business Assistant'),
+                      title: Text(s.tr('AI Business Assistant')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/ai'),
                     ),
@@ -184,7 +188,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.sms_outlined),
-                      title: const Text('SMS Transaction Intelligence'),
+                      title: Text(s.tr('SMS Transaction Intelligence')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/sms'),
                     ),
@@ -193,7 +197,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.hub_outlined),
-                      title: const Text('Smart Integrations & CSV'),
+                      title: Text(s.tr('Smart Integrations & CSV')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/integrations'),
                     ),
@@ -201,28 +205,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.notifications_outlined),
-                    title: const Text('Notifications & Alert Rules'),
+                    title: Text(s.tr('Notifications & Alert Rules')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/notifications'),
                   ),
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.cloud_sync_outlined),
-                    title: const Text('Offline & Sync Center'),
+                    title: Text(s.tr('Offline & Sync Center')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/offline'),
                   ),
                 ] else
                   ListTile(
                     leading: const Icon(Icons.storefront_outlined),
-                    title: const Text('Select or Create Business'),
+                    title: Text(s.tr('Select or Create Business')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/businesses/select'),
                   ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.mail_outline_rounded),
-                  title: const Text('My Business Invitations'),
+                  title: Text(s.tr('My Business Invitations')),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/invitations'),
                 ),
@@ -231,7 +235,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Appearance',
+            '${s.languageSection} / ${s.tr('Appearance')}',
             style: theme.textTheme.labelLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -243,27 +247,53 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Theme Mode',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  Text(
+                    s.languageSubtitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<AppLanguage>(
+                    segments: [
+                      ButtonSegment(
+                        value: AppLanguage.en,
+                        label: Text(s.englishName),
+                        icon: const Icon(Icons.language_outlined),
+                      ),
+                      ButtonSegment(
+                        value: AppLanguage.am,
+                        label: Text(s.amharicName),
+                        icon: const Icon(Icons.translate_rounded),
+                      ),
+                    ],
+                    selected: {currentLang},
+                    onSelectionChanged: (langs) {
+                      ref
+                          .read(localeControllerProvider.notifier)
+                          .setLanguage(langs.first);
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    s.tr('Theme Mode'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 12),
                   SegmentedButton<ThemeMode>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: ThemeMode.system,
-                        label: Text('System'),
-                        icon: Icon(Icons.brightness_auto_outlined),
+                        label: Text(s.tr('System')),
+                        icon: const Icon(Icons.brightness_auto_outlined),
                       ),
                       ButtonSegment(
                         value: ThemeMode.light,
-                        label: Text('Light'),
-                        icon: Icon(Icons.light_mode_outlined),
+                        label: Text(s.tr('Light')),
+                        icon: const Icon(Icons.light_mode_outlined),
                       ),
                       ButtonSegment(
                         value: ThemeMode.dark,
-                        label: Text('Dark'),
-                        icon: Icon(Icons.dark_mode_outlined),
+                        label: Text(s.tr('Dark')),
+                        icon: const Icon(Icons.dark_mode_outlined),
                       ),
                     ],
                     selected: {themeMode},
@@ -287,7 +317,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               await ref.read(authControllerProvider.notifier).signOut();
             },
             icon: const Icon(Icons.logout_rounded),
-            label: const Text('Sign Out'),
+            label: Text(s.tr('Sign Out')),
           ),
         ],
       ),

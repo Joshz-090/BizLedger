@@ -168,8 +168,6 @@ class FinanceService:
     def list_accounts(
         db: Session, business: Business, *, include_inactive: bool = False
     ) -> list[FinancialAccountResponse]:
-        AccountingService.ensure_business_defaults(db, business)
-        db.commit()
         filters = [FinancialAccount.business_id == business.id]
         if not include_inactive:
             filters.append(FinancialAccount.is_active.is_(True))
@@ -180,6 +178,16 @@ class FinanceService:
                 .order_by(FinancialAccount.is_default.desc(), FinancialAccount.name.asc())
             ).all()
         )
+        if not rows:
+            AccountingService.ensure_business_defaults(db, business)
+            db.commit()
+            rows = list(
+                db.scalars(
+                    select(FinancialAccount)
+                    .where(*filters)
+                    .order_by(FinancialAccount.is_default.desc(), FinancialAccount.name.asc())
+                ).all()
+            )
         return [FinancialAccountResponse.model_validate(r) for r in rows]
 
     @staticmethod
@@ -2077,31 +2085,22 @@ class FinanceService:
             )
             or 0
         )
-        unpaid_expenses = Decimal(
-            db.scalar(
-                select(
-                    func.coalesce(func.sum(ExpenseRecord.outstanding_amount), 0)
-                ).where(
-                    ExpenseRecord.business_id == business.id,
-                    ExpenseRecord.status == "posted",
-                )
+        exp_row = db.execute(
+            select(
+                func.coalesce(func.sum(ExpenseRecord.outstanding_amount), 0),
+                func.coalesce(func.sum(ExpenseRecord.amount), 0),
+            ).where(
+                ExpenseRecord.business_id == business.id,
+                ExpenseRecord.status == "posted",
             )
-            or 0
-        )
+        ).one()
+        unpaid_expenses = Decimal(exp_row[0] or 0)
+        total_expenses = Decimal(exp_row[1] or 0)
         other_income = Decimal(
             db.scalar(
                 select(func.coalesce(func.sum(IncomeRecord.amount), 0)).where(
                     IncomeRecord.business_id == business.id,
                     IncomeRecord.status == "posted",
-                )
-            )
-            or 0
-        )
-        total_expenses = Decimal(
-            db.scalar(
-                select(func.coalesce(func.sum(ExpenseRecord.amount), 0)).where(
-                    ExpenseRecord.business_id == business.id,
-                    ExpenseRecord.status == "posted",
                 )
             )
             or 0

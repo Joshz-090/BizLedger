@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -86,6 +87,105 @@ class SupabaseAuthRepository implements AuthRepository {
     return session.accessToken;
   }
 
+  AppException _mapAuthError(Object exc) {
+    if (exc is AppException) return exc;
+    if (exc is SocketException) {
+      return const AppException(
+        message: 'No internet connection. Please turn on Wi-Fi or mobile data and try again.',
+        code: 'NO_INTERNET',
+      );
+    }
+    if (exc is TimeoutException) {
+      return const AppException(
+        message: 'The server took too long to respond. Please check your internet and try again.',
+        code: 'SERVER_UNAVAILABLE',
+      );
+    }
+    if (exc is AuthException) {
+      final rawMsg = exc.message;
+      final low = rawMsg.toLowerCase();
+      final status = int.tryParse(exc.statusCode ?? '');
+      if (low.contains('invalid login credentials') ||
+          low.contains('invalid_credentials')) {
+        return AppException(
+          message: 'Incorrect email or password. Please check your details and try again.',
+          code: 'INVALID_CREDENTIALS',
+          statusCode: status,
+        );
+      }
+      if (low.contains('email not confirmed')) {
+        return AppException(
+          message: 'Your email is not confirmed yet. Please open the confirmation link in your email first.',
+          code: 'EMAIL_NOT_CONFIRMED',
+          statusCode: status,
+        );
+      }
+      if (low.contains('already registered') || low.contains('already exists')) {
+        return AppException(
+          message: 'An account with this email already exists. Try signing in instead.',
+          code: 'EMAIL_ALREADY_REGISTERED',
+          statusCode: status,
+        );
+      }
+      if (low.contains('password should be at least') || low.contains('weak')) {
+        return AppException(
+          message: 'Please choose a stronger password (at least 8 characters).',
+          code: 'WEAK_PASSWORD',
+          statusCode: status,
+        );
+      }
+      if (low.contains('unable to validate email') || low.contains('invalid format')) {
+        return AppException(
+          message: 'Please enter a valid email address.',
+          code: 'INVALID_EMAIL',
+          statusCode: status,
+        );
+      }
+      if (status == 429 || low.contains('rate limit') || low.contains('security purposes')) {
+        return const AppException(
+          message: 'Too many attempts. Please wait a minute and try again.',
+          code: 'RATE_LIMITED',
+          statusCode: 429,
+        );
+      }
+      if (low.contains('socketexception') ||
+          low.contains('failed host lookup') ||
+          low.contains('clientexception')) {
+        return const AppException(
+          message: 'No internet connection. Please turn on Wi-Fi or mobile data and try again.',
+          code: 'NO_INTERNET',
+        );
+      }
+      return AppException(
+        message: rawMsg,
+        code: 'AUTH_ERROR',
+        statusCode: status,
+      );
+    }
+
+    final low = exc.toString().toLowerCase();
+    if (low.contains('socketexception') ||
+        low.contains('failed host lookup') ||
+        low.contains('no address associated') ||
+        low.contains('network is unreachable') ||
+        low.contains('clientexception')) {
+      return const AppException(
+        message: 'No internet connection. Please turn on Wi-Fi or mobile data and try again.',
+        code: 'NO_INTERNET',
+      );
+    }
+    if (low.contains('timeout') || low.contains('connection refused')) {
+      return const AppException(
+        message: 'The server is not responding right now. Please try again in a moment.',
+        code: 'SERVER_UNAVAILABLE',
+      );
+    }
+    return const AppException(
+      message: 'Something went wrong while signing in. Please try again.',
+      code: 'AUTH_ERROR',
+    );
+  }
+
   @override
   Future<void> signIn({required String email, required String password}) async {
     try {
@@ -96,17 +196,13 @@ class SupabaseAuthRepository implements AuthRepository {
       final token = response.session?.accessToken;
       if (token == null || token.isEmpty) {
         throw const AppException(
-          message: 'No active session returned. Please verify your email.',
-          code: 'AUTHENTICATION_ERROR',
+          message: 'Your email is not confirmed yet. Please verify your email first.',
+          code: 'EMAIL_NOT_CONFIRMED',
         );
       }
       await _storage.saveAccessToken(token);
-    } on AuthException catch (exc) {
-      throw AppException(
-        message: exc.message,
-        code: 'AUTH_ERROR',
-        statusCode: int.tryParse(exc.statusCode ?? ''),
-      );
+    } catch (exc) {
+      throw _mapAuthError(exc);
     }
   }
 
@@ -132,12 +228,8 @@ class SupabaseAuthRepository implements AuthRepository {
         return const RegistrationResult(requiresEmailConfirmation: false);
       }
       return const RegistrationResult(requiresEmailConfirmation: true);
-    } on AuthException catch (exc) {
-      throw AppException(
-        message: exc.message,
-        code: 'AUTH_ERROR',
-        statusCode: int.tryParse(exc.statusCode ?? ''),
-      );
+    } catch (exc) {
+      throw _mapAuthError(exc);
     }
   }
 
@@ -145,12 +237,8 @@ class SupabaseAuthRepository implements AuthRepository {
   Future<void> sendPasswordReset({required String email}) async {
     try {
       await _supabase.auth.resetPasswordForEmail(email.trim());
-    } on AuthException catch (exc) {
-      throw AppException(
-        message: exc.message,
-        code: 'AUTH_ERROR',
-        statusCode: int.tryParse(exc.statusCode ?? ''),
-      );
+    } catch (exc) {
+      throw _mapAuthError(exc);
     }
   }
 

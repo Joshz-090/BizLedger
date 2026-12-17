@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -28,19 +29,20 @@ class SalesDashboardScreen extends ConsumerWidget {
     final summaryAsync = ref.watch(salesSummaryProvider);
     final canWrite = activeBiz.hasPermission('sale:write');
     final canReadCustomers = activeBiz.hasPermission('customer:read');
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sales'),
+        title: Text(s.tr('Sales')),
         actions: [
           if (canReadCustomers)
             IconButton(
-              tooltip: 'Customers',
+              tooltip: s.tr('Customers'),
               icon: const Icon(Icons.people_outline_rounded),
               onPressed: () => context.push('/customers'),
             ),
           IconButton(
-            tooltip: 'Sales History',
+            tooltip: s.tr('Sales History'),
             icon: const Icon(Icons.history_rounded),
             onPressed: () => context.push('/sales/history'),
           ),
@@ -51,7 +53,7 @@ class SalesDashboardScreen extends ConsumerWidget {
               heroTag: 'fab_sales_dashboard',
               onPressed: () => context.push('/sales/new'),
               icon: const Icon(Icons.add_shopping_cart_rounded),
-              label: const Text('New Sale'),
+              label: Text(s.tr('New Sale')),
             )
           : null,
       body: summaryAsync.when(
@@ -81,7 +83,7 @@ class SalesDashboardScreen extends ConsumerWidget {
                       childAspectRatio: cols == 3 ? 1.45 : 1.15,
                       children: [
                         MetricCard(
-                          label: 'Total Sales Revenue',
+                          label: s.tr('Total Sales Revenue'),
                           value: Formatters.money(
                             summary.totalRevenue,
                             currency: currency,
@@ -93,7 +95,7 @@ class SalesDashboardScreen extends ConsumerWidget {
                           onTap: () => context.push('/sales/history'),
                         ),
                         MetricCard(
-                          label: 'Collected Payments',
+                          label: s.tr('Collected Payments'),
                           value: Formatters.money(
                             summary.totalCollected,
                             currency: currency,
@@ -103,12 +105,12 @@ class SalesDashboardScreen extends ConsumerWidget {
                           accentColor: Theme.of(context).colorScheme.primary,
                         ),
                         MetricCard(
-                          label: 'Customer Receivables',
+                          label: s.tr('Customer Receivables'),
                           value: Formatters.money(
                             summary.totalOutstanding,
                             currency: currency,
                           ),
-                          subtitle: 'Unpaid / partial balances',
+                          subtitle: s.tr('Unpaid / partial balances'),
                           icon: Icons.account_balance_wallet_outlined,
                           accentColor: summary.totalOutstanding > Decimal.zero
                               ? AppTheme.warningAmber
@@ -130,7 +132,7 @@ class SalesDashboardScreen extends ConsumerWidget {
                         ),
                         onPressed: () => context.push('/sales/new'),
                         icon: const Icon(Icons.add_rounded),
-                        label: const Text('Create Sale'),
+                        label: Text(s.tr('Create Sale')),
                       ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -138,7 +140,7 @@ class SalesDashboardScreen extends ConsumerWidget {
                       ),
                       onPressed: () => context.push('/sales/history'),
                       icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('All Sales'),
+                      label: Text(s.tr('All Sales')),
                     ),
                     if (canReadCustomers)
                       OutlinedButton.icon(
@@ -147,7 +149,7 @@ class SalesDashboardScreen extends ConsumerWidget {
                         ),
                         onPressed: () => context.push('/customers'),
                         icon: const Icon(Icons.people_outline_rounded),
-                        label: const Text('Customers'),
+                        label: Text(s.tr('Customers')),
                       ),
                   ],
                 ),
@@ -156,14 +158,14 @@ class SalesDashboardScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Recent Sales',
+                      s.tr('Recent Sales'),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                     ),
                     TextButton(
                       onPressed: () => context.push('/sales/history'),
-                      child: const Text('See All'),
+                      child: Text(s.tr('See All')),
                     ),
                   ],
                 ),

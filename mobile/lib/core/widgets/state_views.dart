@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 
 /// Standard loading indicator state view.
-class LoadingView extends StatelessWidget {
+class LoadingView extends ConsumerWidget {
   const LoadingView({super.key, this.message = 'Loading...'});
 
   final String message;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
+    final label = s.tr(message);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -17,7 +23,8 @@ class LoadingView extends StatelessWidget {
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
             Text(
-              message,
+              label,
+              textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -30,7 +37,7 @@ class LoadingView extends StatelessWidget {
 }
 
 /// Consistent empty state presentation with optional action button.
-class EmptyStateView extends StatelessWidget {
+class EmptyStateView extends ConsumerWidget {
   const EmptyStateView({
     super.key,
     required this.icon,
@@ -47,8 +54,9 @@ class EmptyStateView extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
@@ -67,7 +75,7 @@ class EmptyStateView extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Text(
-                title,
+                s.tr(title),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
@@ -75,7 +83,7 @@ class EmptyStateView extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                subtitle,
+                s.tr(subtitle),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -86,7 +94,7 @@ class EmptyStateView extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onAction,
                   icon: const Icon(Icons.add),
-                  label: Text(actionLabel!),
+                  label: Text(s.tr(actionLabel!)),
                 ),
               ],
             ],
@@ -97,8 +105,8 @@ class EmptyStateView extends StatelessWidget {
   }
 }
 
-/// Consistent error state with retry callback.
-class ErrorStateView extends StatelessWidget {
+/// Consistent error state with plain-language cause translation and retry callback.
+class ErrorStateView extends ConsumerWidget {
   const ErrorStateView({
     super.key,
     required this.message,
@@ -109,8 +117,10 @@ class ErrorStateView extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
+    final friendlyMessage = ErrorTranslator.toUserMessage(message, s);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
@@ -126,14 +136,14 @@ class ErrorStateView extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'Something went wrong',
+                s.somethingWentWrongTitle,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                message,
+                friendlyMessage,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -144,7 +154,7 @@ class ErrorStateView extends StatelessWidget {
                 OutlinedButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try Again'),
+                  label: Text(s.tryAgain),
                 ),
               ],
             ],

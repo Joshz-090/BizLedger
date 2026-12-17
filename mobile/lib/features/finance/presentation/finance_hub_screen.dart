@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -28,14 +29,15 @@ class FinanceHubScreen extends ConsumerWidget {
     final summaryAsync = ref.watch(financeSummaryProvider);
     final theme = Theme.of(context);
     final canAccounting = biz.hasPermission('accounting:read');
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Financial Management'),
+        title: Text(s.tr('Financial Management')),
         actions: [
           if (biz.hasPermission('analytics:read'))
             IconButton(
-              tooltip: 'Business Analytics',
+              tooltip: s.tr('Business Analytics'),
               onPressed: () => context.push('/analytics'),
               icon: const Icon(Icons.analytics_outlined),
             ),
@@ -74,7 +76,7 @@ class FinanceHubScreen extends ConsumerWidget {
                       childAspectRatio: cols == 3 ? 1.32 : 1.05,
                       children: [
                         MetricCard(
-                          label: 'Cash & Bank Total',
+                          label: s.tr('Cash & Bank Total'),
                           value: Formatters.money(
                             summary.totalCashAndBank,
                             currency: summary.currency,
@@ -86,31 +88,31 @@ class FinanceHubScreen extends ConsumerWidget {
                           onTap: () => context.push('/finance/accounts'),
                         ),
                         MetricCard(
-                          label: 'Receivables (AR)',
+                          label: s.tr('Receivables (AR)'),
                           value: Formatters.money(
                             summary.totalReceivables,
                             currency: summary.currency,
                           ),
-                          subtitle: 'Customers owe you',
+                          subtitle: s.tr('Customers owe you'),
                           icon: Icons.call_received_rounded,
                           accentColor: theme.colorScheme.primary,
                           onTap: () =>
                               context.push('/finance/debts?tab=receivables'),
                         ),
                         MetricCard(
-                          label: 'Payables (AP)',
+                          label: s.tr('Payables (AP)'),
                           value: Formatters.money(
                             summary.totalPayables,
                             currency: summary.currency,
                           ),
-                          subtitle: 'Owed to suppliers',
+                          subtitle: s.tr('Owed to suppliers'),
                           icon: Icons.call_made_rounded,
                           accentColor: AppTheme.warningAmber,
                           onTap: () =>
                               context.push('/finance/debts?tab=payables'),
                         ),
                         MetricCard(
-                          label: 'Operating Expenses',
+                          label: s.tr('Operating Expenses'),
                           value: Formatters.money(
                             summary.totalOperatingExpenses,
                             currency: summary.currency,
@@ -122,18 +124,18 @@ class FinanceHubScreen extends ConsumerWidget {
                           onTap: () => context.push('/finance/expenses'),
                         ),
                         MetricCard(
-                          label: 'Other Income',
+                          label: s.tr('Other Income'),
                           value: Formatters.money(
                             summary.totalOtherIncome,
                             currency: summary.currency,
                           ),
-                          subtitle: 'Non-sale revenue',
+                          subtitle: s.tr('Non-sale revenue'),
                           icon: Icons.savings_outlined,
                           accentColor: AppTheme.successGreen,
                           onTap: () => context.push('/finance/income'),
                         ),
                         MetricCard(
-                          label: 'Bank & Mobile',
+                          label: s.tr('Bank & Mobile'),
                           value: Formatters.money(
                             summary.bankBalance + summary.mobileMoneyBalance,
                             currency: summary.currency,
@@ -149,7 +151,7 @@ class FinanceHubScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  'Modules',
+                  s.tr('Modules'),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -157,33 +159,33 @@ class FinanceHubScreen extends ConsumerWidget {
                 const SizedBox(height: 10),
                 _NavTile(
                   icon: Icons.account_balance_outlined,
-                  title: 'Cash, Bank & Transfers',
+                  title: s.tr('Cash, Bank & Transfers'),
                   subtitle:
                       '${summary.accounts.length} active accounts • Internal transfers & ledgers',
                   onTap: () => context.push('/finance/accounts'),
                 ),
                 _NavTile(
                   icon: Icons.receipt_long_outlined,
-                  title: 'Operating Expenses',
+                  title: s.tr('Operating Expenses'),
                   subtitle: 'Rent, salaries, utilities, paid & unpaid bills',
                   onTap: () => context.push('/finance/expenses'),
                 ),
                 _NavTile(
                   icon: Icons.add_chart_rounded,
-                  title: 'Other Income',
+                  title: s.tr('Other Income'),
                   subtitle: 'Non-sale income records & categories',
                   onTap: () => context.push('/finance/income'),
                 ),
                 _NavTile(
                   icon: Icons.assignment_late_outlined,
-                  title: 'Debt Aging & Statements',
+                  title: s.tr('Debt Aging & Statements'),
                   subtitle: 'Customer receivables & supplier payables aging',
                   onTap: () => context.push('/finance/debts'),
                 ),
                 if (canAccounting)
                   _NavTile(
                     icon: Icons.menu_book_outlined,
-                    title: 'Accounting & Double-Entry',
+                    title: s.tr('Accounting & Double-Entry'),
                     subtitle:
                         'Chart of accounts, journal entries, trial balance & periods',
                     onTap: () => context.push('/finance/accounting'),
@@ -191,7 +193,7 @@ class FinanceHubScreen extends ConsumerWidget {
                 if (biz.hasPermission('analytics:read'))
                   _NavTile(
                     icon: Icons.bar_chart_rounded,
-                    title: 'P&L, Cash Flow & Reports',
+                    title: s.tr('P&L, Cash Flow & Reports'),
                     subtitle: 'Profit margins, cash flow & performance KPIs',
                     onTap: () => context.push('/analytics'),
                   ),

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/validators.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/features/authentication/presentation/auth_controller.dart';
 
-/// Screen 3: User registration screen.
+/// Screen 3: User registration screen supporting English & Amharic with plain-language error guidance.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -23,7 +25,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isSubmitting = false;
-  String? _errorMessage;
+  Object? _lastError;
 
   @override
   void dispose() {
@@ -40,9 +42,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _isSubmitting = true;
-      _errorMessage = null;
+      _lastError = null;
     });
     try {
+      final s = ref.read(appStringsProvider);
       final result = await ref.read(authControllerProvider.notifier).register(
             fullName: _nameController.text,
             email: _emailController.text,
@@ -50,16 +53,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             phone: _phoneController.text,
           );
       if (mounted && result.requiresEmailConfirmation) {
-        showAppSnackBar(
-          context,
-          'Account created. Check your email to confirm, then sign in.',
-        );
+        showAppSnackBar(context, s.accountCreatedConfirmEmail);
         context.go('/login');
       }
     } catch (exc) {
       if (mounted) {
-        setState(() => _errorMessage = exc.toString());
-        showAppSnackBar(context, exc.toString(), isError: true);
+        final s = ref.read(appStringsProvider);
+        final friendly = ErrorTranslator.toUserMessage(exc, s);
+        setState(() => _lastError = exc);
+        showAppSnackBar(context, friendly, isError: true);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -69,8 +71,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
+    final errorText =
+        _lastError == null ? null : ErrorTranslator.toUserMessage(_lastError!, s);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Create Account')),
+      appBar: AppBar(
+        title: Text(s.createAccount),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: LanguageToggleChip(),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -83,14 +97,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Start with BizLedger',
+                      s.startWithBizLedger,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Create your personal account, then register your business.',
+                      s.registerSubtitle,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -99,14 +113,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     TextFormField(
                       controller: _nameController,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Full Name',
-                        prefixIcon: Icon(Icons.person_outline),
+                      decoration: InputDecoration(
+                        labelText: s.fullName,
+                        prefixIcon: const Icon(Icons.person_outline),
                       ),
                       validator: (v) => Validators.requiredText(
                         v,
-                        label: 'Full name',
+                        label: s.fullNameFieldLabel,
                         minLength: 2,
+                        strings: s,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -114,21 +129,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Email Address',
-                        prefixIcon: Icon(Icons.email_outlined),
+                      decoration: InputDecoration(
+                        labelText: s.emailAddress,
+                        prefixIcon: const Icon(Icons.email_outlined),
                       ),
-                      validator: (v) => Validators.email(v),
+                      validator: (v) => Validators.email(v, strings: s),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone Number (optional)',
+                      decoration: InputDecoration(
+                        labelText: s.phoneOptional,
                         hintText: '+251 9...',
-                        prefixIcon: Icon(Icons.phone_outlined),
+                        prefixIcon: const Icon(Icons.phone_outlined),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -137,7 +152,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: s.password,
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
@@ -150,7 +165,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ),
                         ),
                       ),
-                      validator: Validators.password,
+                      validator: (v) => Validators.password(v, strings: s),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -158,30 +173,43 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(
-                        labelText: 'Confirm Password',
-                        prefixIcon: Icon(Icons.lock_reset_outlined),
+                      decoration: InputDecoration(
+                        labelText: s.confirmPassword,
+                        prefixIcon: const Icon(Icons.lock_reset_outlined),
                       ),
-                      validator: (value) {
-                        if (value != _passwordController.text) {
-                          return 'Passwords do not match';
-                        }
-                        return null;
-                      },
+                      validator: (value) => Validators.confirmPassword(
+                        value,
+                        _passwordController.text,
+                        strings: s,
+                      ),
                     ),
                     const SizedBox(height: 18),
-                    if (_errorMessage != null) ...[
+                    if (errorText != null) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.errorContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          _errorMessage!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onErrorContainer,
-                          ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 20,
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                errorText,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -197,17 +225,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Create Account'),
+                          : Text(s.createAccount),
                     ),
                     const SizedBox(height: 16),
                     Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text('Already registered?'),
+                        Text(s.alreadyRegistered),
                         TextButton(
                           onPressed: () => context.go('/login'),
-                          child: const Text('Sign In'),
+                          child: Text(s.signIn),
                         ),
                       ],
                     ),

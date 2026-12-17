@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -28,19 +29,20 @@ class PurchasesDashboardScreen extends ConsumerWidget {
     final summaryAsync = ref.watch(purchasesSummaryProvider);
     final canWrite = activeBiz.hasPermission('purchase:write');
     final canReadSuppliers = activeBiz.hasPermission('supplier:read');
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Purchases'),
+        title: Text(s.tr('Purchases')),
         actions: [
           if (canReadSuppliers)
             IconButton(
-              tooltip: 'Suppliers',
+              tooltip: s.tr('Suppliers'),
               icon: const Icon(Icons.local_shipping_outlined),
               onPressed: () => context.push('/suppliers'),
             ),
           IconButton(
-            tooltip: 'Purchase History',
+            tooltip: s.tr('Purchase History'),
             icon: const Icon(Icons.history_rounded),
             onPressed: () => context.push('/purchases/history'),
           ),
@@ -51,7 +53,7 @@ class PurchasesDashboardScreen extends ConsumerWidget {
               heroTag: 'fab_purchases_dashboard',
               onPressed: () => context.push('/purchases/new'),
               icon: const Icon(Icons.add_box_outlined),
-              label: const Text('New Purchase'),
+              label: Text(s.tr('New Purchase')),
             )
           : null,
       body: summaryAsync.when(
@@ -82,7 +84,7 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                       childAspectRatio: cols == 3 ? 1.45 : 1.15,
                       children: [
                         MetricCard(
-                          label: 'Purchased Inventory',
+                          label: s.tr('Purchased Inventory'),
                           value: Formatters.money(
                             summary.totalPurchasedValue,
                             currency: currency,
@@ -94,7 +96,7 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                           onTap: () => context.push('/purchases/history'),
                         ),
                         MetricCard(
-                          label: 'Paid to Suppliers',
+                          label: s.tr('Paid to Suppliers'),
                           value: Formatters.money(
                             summary.totalPaid,
                             currency: currency,
@@ -104,12 +106,12 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                           accentColor: AppTheme.successGreen,
                         ),
                         MetricCard(
-                          label: 'Supplier Payables',
+                          label: s.tr('Supplier Payables'),
                           value: Formatters.money(
                             summary.totalOutstanding,
                             currency: currency,
                           ),
-                          subtitle: 'Outstanding balances',
+                          subtitle: s.tr('Outstanding balances'),
                           icon: Icons.account_balance_outlined,
                           accentColor: summary.totalOutstanding > Decimal.zero
                               ? AppTheme.warningAmber
@@ -131,7 +133,7 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                         ),
                         onPressed: () => context.push('/purchases/new'),
                         icon: const Icon(Icons.add_rounded),
-                        label: const Text('Record Purchase'),
+                        label: Text(s.tr('Record Purchase')),
                       ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -139,7 +141,7 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                       ),
                       onPressed: () => context.push('/purchases/history'),
                       icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('All Purchases'),
+                      label: Text(s.tr('All Purchases')),
                     ),
                     if (canReadSuppliers)
                       OutlinedButton.icon(
@@ -148,7 +150,7 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                         ),
                         onPressed: () => context.push('/suppliers'),
                         icon: const Icon(Icons.local_shipping_outlined),
-                        label: const Text('Suppliers'),
+                        label: Text(s.tr('Suppliers')),
                       ),
                   ],
                 ),
@@ -157,14 +159,14 @@ class PurchasesDashboardScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Recent Purchases',
+                      s.tr('Recent Purchases'),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                     ),
                     TextButton(
                       onPressed: () => context.push('/purchases/history'),
-                      child: const Text('See All'),
+                      child: Text(s.tr('See All')),
                     ),
                   ],
                 ),

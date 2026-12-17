@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import uuid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import ValidationDomainError
@@ -164,53 +164,82 @@ class AnalyticsService:
         preset: str = "this_month",
         start_date: date | None = None,
         end_date: date | None = None,
+        precomputed_finance=None,
+        precomputed_inventory_value: Decimal | None = None,
     ) -> DashboardAnalyticsResponse:
-        AccountingService.ensure_business_defaults(db, business)
         window, start_utc, end_utc, prev_start_utc = AnalyticsService.resolve_window(
             business, preset=preset, start_date=start_date, end_date=end_date
         )
 
-        sales = list(
-            db.scalars(
-                select(Sale)
-                .options(joinedload(Sale.items))
-                .where(
-                    Sale.business_id == business.id,
-                    Sale.status == "completed",
-                    Sale.sale_date >= start_utc,
-                    Sale.sale_date < end_utc,
-                )
+        # Single SQL aggregation for current + previous window sales
+        sale_agg = db.execute(
+            select(
+                func.coalesce(
+                    func.sum(case((Sale.sale_date >= start_utc, 1), else_=0)), 0
+                ),
+                func.coalesce(
+                    func.sum(case((Sale.sale_date >= start_utc, Sale.grand_total), else_=0)),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (Sale.sale_date >= start_utc, Sale.grand_total - Sale.tax_amount),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (Sale.sale_date < start_utc, Sale.grand_total - Sale.tax_amount),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+            ).where(
+                Sale.business_id == business.id,
+                Sale.status == "completed",
+                Sale.sale_date >= prev_start_utc,
+                Sale.sale_date < end_utc,
             )
-            .unique()
-            .all()
-        )
-        prev_sales = list(
-            db.scalars(
-                select(Sale).where(
-                    Sale.business_id == business.id,
-                    Sale.status == "completed",
-                    Sale.sale_date >= prev_start_utc,
-                    Sale.sale_date < start_utc,
-                )
-            ).all()
-        )
+        ).one()
 
-        gross_sales = Decimal("0.00")
-        net_rev = Decimal("0.00")
-        total_cogs = Decimal("0.00")
-        has_complete_cost = True
-        for s in sales:
-            gross_sales += Decimal(s.grand_total)
-            net_rev += Decimal(s.grand_total) - Decimal(s.tax_amount)
-            for it in s.items:
-                total_cogs += Decimal(it.cogs_amount)
-                if Decimal(it.cogs_amount) == Decimal("0.00") and Decimal(it.line_total) > Decimal("0.00"):
-                    has_complete_cost = False
+        sales_cnt = int(sale_agg[0] or 0)
+        gross_sales = _money(Decimal(sale_agg[1] or 0))
+        net_rev = _money(Decimal(sale_agg[2] or 0))
+        prev_net_rev = _money(Decimal(sale_agg[3] or 0))
 
-        prev_net_rev = sum(
-            (Decimal(s.grand_total) - Decimal(s.tax_amount) for s in prev_sales),
-            Decimal("0.00"),
-        )
+        # Single SQL aggregation for COGS & missing-cost check
+        item_agg = db.execute(
+            select(
+                func.coalesce(func.sum(SaleItem.cogs_amount), 0),
+                func.coalesce(
+                    func.max(
+                        case(
+                            (
+                                (SaleItem.cogs_amount == 0) & (SaleItem.line_total > 0),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+            )
+            .join(Sale, Sale.id == SaleItem.sale_id)
+            .where(
+                Sale.business_id == business.id,
+                Sale.status == "completed",
+                Sale.sale_date >= start_utc,
+                Sale.sale_date < end_utc,
+            )
+        ).one()
+
+        total_cogs = _money(Decimal(item_agg[0] or 0))
+        has_complete_cost = int(item_agg[1] or 0) == 0
 
         other_income = Decimal(
             db.scalar(
@@ -223,59 +252,68 @@ class AnalyticsService:
             )
             or 0
         )
-        total_expenses = Decimal(
-            db.scalar(
-                select(func.coalesce(func.sum(ExpenseRecord.amount), 0)).where(
-                    ExpenseRecord.business_id == business.id,
-                    ExpenseRecord.status == "posted",
-                    ExpenseRecord.expense_date >= start_utc,
-                    ExpenseRecord.expense_date < end_utc,
-                )
+        exp_agg = db.execute(
+            select(
+                func.coalesce(
+                    func.sum(
+                        case((ExpenseRecord.expense_date >= start_utc, ExpenseRecord.amount), else_=0)
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case((ExpenseRecord.expense_date < start_utc, ExpenseRecord.amount), else_=0)
+                    ),
+                    0,
+                ),
+            ).where(
+                ExpenseRecord.business_id == business.id,
+                ExpenseRecord.status == "posted",
+                ExpenseRecord.expense_date >= prev_start_utc,
+                ExpenseRecord.expense_date < end_utc,
             )
-            or 0
-        )
-        prev_expenses = Decimal(
-            db.scalar(
-                select(func.coalesce(func.sum(ExpenseRecord.amount), 0)).where(
-                    ExpenseRecord.business_id == business.id,
-                    ExpenseRecord.status == "posted",
-                    ExpenseRecord.expense_date >= prev_start_utc,
-                    ExpenseRecord.expense_date < start_utc,
-                )
-            )
-            or 0
-        )
+        ).one()
+        total_expenses = _money(Decimal(exp_agg[0] or 0))
+        prev_expenses = _money(Decimal(exp_agg[1] or 0))
 
-        gross_sales = _money(gross_sales)
-        net_rev = _money(net_rev)
-        total_cogs = _money(total_cogs)
         gross_profit = _money(net_rev - total_cogs)
         other_income = _money(other_income)
-        total_expenses = _money(total_expenses)
         net_profit = _money(gross_profit + other_income - total_expenses)
 
-        fin_summary = FinanceService.get_summary(db, business)
+        fin_summary = precomputed_finance or FinanceService.get_summary(db, business)
 
-        products = list(
-            db.scalars(
-                select(Product).where(
-                    Product.business_id == business.id, Product.is_archived.is_(False)
+        if precomputed_inventory_value is not None:
+            inv_val = _money(precomputed_inventory_value)
+        else:
+            inv_val = _money(
+                Decimal(
+                    db.scalar(
+                        select(
+                            func.coalesce(
+                                func.sum(
+                                    case(
+                                        (
+                                            Product.current_stock > 0,
+                                            Product.current_stock
+                                            * case(
+                                                (Product.weighted_avg_cost > 0, Product.weighted_avg_cost),
+                                                else_=Product.purchase_cost,
+                                            ),
+                                        ),
+                                        else_=0,
+                                    )
+                                ),
+                                0,
+                            )
+                        ).where(
+                            Product.business_id == business.id,
+                            Product.is_archived.is_(False),
+                        )
+                    )
+                    or 0
                 )
-            ).all()
-        )
-        inv_val = Decimal("0.00")
-        for p in products:
-            st = Decimal(p.current_stock)
-            if st > 0:
-                cost = (
-                    Decimal(p.weighted_avg_cost)
-                    if Decimal(p.weighted_avg_cost) > 0
-                    else Decimal(p.purchase_cost)
-                )
-                inv_val += st * cost
-        inv_val = _money(inv_val)
+            )
 
-        sales_cnt = len(sales)
         avg_tx = (
             _money(gross_sales / Decimal(sales_cnt)) if sales_cnt > 0 else Decimal("0.00")
         )

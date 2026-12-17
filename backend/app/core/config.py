@@ -39,8 +39,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/bizledger"
     test_database_url: str | None = None
-    db_pool_size: int = 5
-    db_max_overflow: int = 10
+    db_pool_size: int = 8
+    db_max_overflow: int = 16
     db_echo: bool = False
 
     supabase_url: str = "https://example.supabase.co"

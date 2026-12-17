@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -53,13 +54,14 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
     final filter = ref.watch(productFilterProvider);
     final productsAsync = ref.watch(productsProvider);
     final categoriesAsync = ref.watch(categoriesProvider(false));
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Products'),
+        title: Text(s.tr('Products')),
         actions: [
           IconButton(
-            tooltip: 'Categories',
+            tooltip: s.tr('Categories'),
             onPressed: () => context.push('/categories'),
             icon: const Icon(Icons.category_outlined),
           ),
@@ -70,7 +72,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
               heroTag: 'fab_products',
               onPressed: () => context.push('/products/new'),
               icon: const Icon(Icons.add),
-              label: const Text('Add Product'),
+              label: Text(s.tr('Add Product')),
             )
           : null,
       body: Column(
@@ -81,7 +83,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
               controller: _searchController,
               onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Search by name, SKU, or barcode...',
+                hintText: s.tr('Search by name, SKU, or barcode...'),
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(

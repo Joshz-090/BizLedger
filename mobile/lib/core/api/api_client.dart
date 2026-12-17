@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -92,9 +95,22 @@ class ApiClient {
       return response.data;
     } on DioException catch (exc) {
       throw _mapDioException(exc);
+    } on SocketException {
+      throw const AppException(
+        message: 'No internet connection. Please turn on Wi-Fi or mobile data and try again.',
+        code: 'NO_INTERNET',
+      );
+    } on TimeoutException {
+      throw const AppException(
+        message: 'The BizLedger server is starting up or not responding right now. Please wait a moment and try again.',
+        code: 'SERVER_UNAVAILABLE',
+      );
     } catch (exc) {
       if (exc is AppException) rethrow;
-      throw AppException(message: 'Unexpected error: $exc');
+      throw const AppException(
+        message: 'Something went wrong. Please check your connection and try again.',
+        code: 'UNKNOWN_ERROR',
+      );
     }
   }
 
@@ -105,32 +121,81 @@ class ApiClient {
       final err = body['error'];
       if (err is Map<String, dynamic>) {
         return AppException(
-          message: err['message']?.toString() ?? 'Request failed',
+          message: err['message']?.toString() ?? 'Request could not be completed.',
           code: err['code']?.toString() ?? 'API_ERROR',
           statusCode: status,
         );
       }
-      if (body['detail'] != null) {
+      final detail = body['detail'];
+      if (detail != null) {
+        final detailMsg = detail is List && detail.isNotEmpty
+            ? (detail.first is Map
+                  ? detail.first['msg']?.toString() ?? 'Please check the information you entered.'
+                  : detail.first.toString())
+            : detail.toString();
         return AppException(
-          message: body['detail'].toString(),
+          message: detailMsg,
           code: 'API_ERROR',
           statusCode: status,
         );
       }
     }
 
+    if (exc.error is SocketException) {
+      return const AppException(
+        message: 'No internet connection. Please turn on Wi-Fi or mobile data and try again.',
+        code: 'NO_INTERNET',
+      );
+    }
+
+    if (exc.type == DioExceptionType.connectionError) {
+      final msgLow = (exc.message ?? '').toLowerCase();
+      if (msgLow.contains('failed host lookup') ||
+          msgLow.contains('no address associated') ||
+          msgLow.contains('network is unreachable')) {
+        return const AppException(
+          message: 'No internet connection. Please turn on Wi-Fi or mobile data and try again.',
+          code: 'NO_INTERNET',
+        );
+      }
+      return const AppException(
+        message: 'The BizLedger server is starting up or not responding right now. Please wait a moment and try again.',
+        code: 'SERVER_UNAVAILABLE',
+      );
+    }
+
     if (exc.type == DioExceptionType.connectionTimeout ||
         exc.type == DioExceptionType.receiveTimeout ||
-        exc.type == DioExceptionType.connectionError) {
+        exc.type == DioExceptionType.sendTimeout ||
+        status == 502 ||
+        status == 503 ||
+        status == 504) {
+      return AppException(
+        message: 'The BizLedger server is starting up or not responding right now. Please wait a moment and try again.',
+        code: 'SERVER_UNAVAILABLE',
+        statusCode: status,
+      );
+    }
+
+    if (status == 429) {
       return const AppException(
-        message: 'Unable to reach BizLedger server. Check your connection and API URL.',
-        code: 'NETWORK_ERROR',
+        message: 'Too many attempts. Please wait a minute and try again.',
+        code: 'RATE_LIMITED',
+        statusCode: 429,
+      );
+    }
+
+    if (status != null && status >= 500) {
+      return AppException(
+        message: 'Something went wrong on our server. Please try again in a moment.',
+        code: 'SERVER_ERROR',
+        statusCode: status,
       );
     }
 
     return AppException(
-      message: exc.message ?? 'Network request failed',
-      code: 'HTTP_ERROR',
+      message: 'Could not reach the BizLedger server. Please check your connection and try again.',
+      code: 'SERVER_UNAVAILABLE',
       statusCode: status,
     );
   }

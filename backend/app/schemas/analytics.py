@@ -4,7 +4,13 @@ from datetime import date, datetime
 from decimal import Decimal
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+
+from app.schemas.finance import FinanceSummaryResponse
+from app.schemas.integrations import SmsProviderBalanceSummaryResponse
+from app.schemas.inventory import InventorySummaryResponse
+from app.schemas.purchases import PurchasesSummaryResponse
+from app.schemas.sales import SalesSummaryResponse, Field
 
 
 class DateWindowInfo(BaseModel):
@@ -226,3 +232,12 @@ class SupplierAnalyticsResponse(BaseModel):
     total_payables: Decimal
     overdue_payables: Decimal
     top_suppliers: list[BreakdownRow]
+
+
+class DashboardOverviewResponse(BaseModel):
+    inventory_summary: InventorySummaryResponse
+    sales_summary: SalesSummaryResponse | None = None
+    purchases_summary: PurchasesSummaryResponse | None = None
+    finance_summary: FinanceSummaryResponse | None = None
+    dashboard_analytics: DashboardAnalyticsResponse | None = None
+    sms_balances: SmsProviderBalanceSummaryResponse | None = None

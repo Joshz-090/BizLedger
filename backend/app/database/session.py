@@ -15,6 +15,7 @@ def build_engine(settings: Settings | None = None) -> Engine:
     return create_engine(
         cfg.database_url,
         pool_pre_ping=True,
+        pool_recycle=300,
         pool_size=cfg.db_pool_size,
         max_overflow=cfg.db_max_overflow,
         echo=cfg.db_echo,

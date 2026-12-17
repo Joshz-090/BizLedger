@@ -9,6 +9,7 @@ from app.api.dependencies import get_current_user, require_permission
 from app.database.session import get_db
 from app.models.user import User
 from app.permissions.guard import BusinessContext
+from app.schemas.analytics import DashboardOverviewResponse
 from app.schemas.business import (
     AuditLogResponse,
     BusinessCreateRequest,
@@ -22,7 +23,13 @@ from app.schemas.business import (
     OwnershipTransferRequest,
 )
 from app.schemas.common import ApiResponse
+from app.services.analytics_service import AnalyticsService
 from app.services.business_service import BusinessService
+from app.services.finance_service import FinanceService
+from app.services.inventory_service import InventoryService
+from app.services.purchase_service import PurchaseService
+from app.services.sale_service import SaleService
+from app.services.sms_intelligence_service import SmsIntelligenceService
 
 router = APIRouter(prefix="/businesses", tags=["Businesses"])
 
@@ -215,3 +222,54 @@ def list_business_audit_logs(
     """List recent membership and role audit entries."""
     logs = BusinessService.list_audit_logs(db, context, limit=limit)
     return ApiResponse(data=logs)
+
+
+@router.get(
+    "/{business_id}/dashboard/overview",
+    response_model=ApiResponse[DashboardOverviewResponse],
+)
+def get_dashboard_overview(
+    db: Session = Depends(get_db),
+    context: BusinessContext = Depends(require_permission("business:read")),
+) -> ApiResponse[DashboardOverviewResponse]:
+    """Fetch all permission-scoped dashboard KPIs and summaries in a single DB-optimized request."""
+    biz = context.business
+    perms = context.permissions
+
+    inv_summary = InventoryService.get_summary(db, biz)
+    sales_summary = (
+        SaleService.get_summary(db, biz) if "sale:read" in perms else None
+    )
+    purchases_summary = (
+        PurchaseService.get_summary(db, biz) if "purchase:read" in perms else None
+    )
+    fin_summary = (
+        FinanceService.get_summary(db, biz) if "finance:read" in perms else None
+    )
+    dash_analytics = (
+        AnalyticsService.get_dashboard(
+            db,
+            biz,
+            preset="this_month",
+            precomputed_finance=fin_summary,
+            precomputed_inventory_value=inv_summary.total_inventory_cost_value,
+        )
+        if "analytics:read" in perms
+        else None
+    )
+    sms_balances = (
+        SmsIntelligenceService.get_balance_summary(db, biz)
+        if "sms:read" in perms
+        else None
+    )
+
+    return ApiResponse(
+        data=DashboardOverviewResponse(
+            inventory_summary=inv_summary,
+            sales_summary=sales_summary,
+            purchases_summary=purchases_summary,
+            finance_summary=fin_summary,
+            dashboard_analytics=dash_analytics,
+            sms_balances=sms_balances,
+        )
+    )

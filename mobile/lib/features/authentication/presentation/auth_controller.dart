@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/core/errors/app_exception.dart';
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/features/authentication/data/auth_repository.dart';
 import 'package:bizledger/features/authentication/domain/user_profile.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
@@ -50,15 +52,19 @@ class AuthController extends Notifier<AuthState> {
         return;
       }
 
-      final profile = await authRepo.fetchMyProfile();
-      await ref.read(businessControllerProvider.notifier).loadBusinesses();
+      final profileFuture = authRepo.fetchMyProfile();
+      final businessesFuture =
+          ref.read(businessControllerProvider.notifier).loadBusinesses();
+      final profile = await profileFuture;
+      await businessesFuture;
       state = AuthState.authenticated(profile);
     } on AppException catch (exc) {
       if (exc.isUnauthorized) {
         await ref.read(authRepositoryProvider).signOut();
       }
       ref.read(businessControllerProvider.notifier).reset();
-      state = AuthState.unauthenticated(errorMessage: exc.message);
+      final msg = ErrorTranslator.toUserMessage(exc, ref.read(appStringsProvider));
+      state = AuthState.unauthenticated(errorMessage: msg);
     } catch (_) {
       ref.read(businessControllerProvider.notifier).reset();
       state = const AuthState.unauthenticated();
@@ -71,8 +77,11 @@ class AuthController extends Notifier<AuthState> {
   }) async {
     final authRepo = ref.read(authRepositoryProvider);
     await authRepo.signIn(email: email, password: password);
-    final profile = await authRepo.fetchMyProfile();
-    await ref.read(businessControllerProvider.notifier).loadBusinesses();
+    final profileFuture = authRepo.fetchMyProfile();
+    final businessesFuture =
+        ref.read(businessControllerProvider.notifier).loadBusinesses();
+    final profile = await profileFuture;
+    await businessesFuture;
     state = AuthState.authenticated(profile);
   }
 
@@ -90,8 +99,11 @@ class AuthController extends Notifier<AuthState> {
       phone: phone,
     );
     if (!result.requiresEmailConfirmation) {
-      final profile = await authRepo.fetchMyProfile();
-      await ref.read(businessControllerProvider.notifier).loadBusinesses();
+      final profileFuture = authRepo.fetchMyProfile();
+      final businessesFuture =
+          ref.read(businessControllerProvider.notifier).loadBusinesses();
+      final profile = await profileFuture;
+      await businessesFuture;
       state = AuthState.authenticated(profile);
     }
     return result;
@@ -117,9 +129,8 @@ class AuthController extends Notifier<AuthState> {
   Future<void> handleUnauthorized() async {
     if (state.status == AuthStatus.unauthenticated) return;
     await signOut();
-    state = const AuthState.unauthenticated(
-      errorMessage: 'Your session expired. Please sign in again.',
-    );
+    final s = ref.read(appStringsProvider);
+    state = AuthState.unauthenticated(errorMessage: s.errSessionExpired);
   }
 
   Future<void> signOut() async {

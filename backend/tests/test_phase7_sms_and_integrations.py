@@ -548,3 +548,17 @@ def test_real_ethiopian_cbe_and_telebirr_income_outcome_and_own_account(
     assert len(bal["accounts"]) == 2
     assert bal["recent_inflow_total"] == "310.00"  # 110 + 200
     assert bal["recent_outflow_total"] == "550.00"  # 350 + 200
+
+    # Verify unified single-call dashboard overview endpoint
+    ov = client.get(
+        f"/api/v1/businesses/{biz_id}/dashboard/overview",
+        headers=headers,
+    )
+    assert ov.status_code == 200
+    ov_data = ov.json()["data"]
+    assert ov_data["inventory_summary"]["total_products"] == 0
+    assert ov_data["sales_summary"]["total_sales_count"] == 0
+    assert ov_data["purchases_summary"]["total_purchases_count"] == 0
+    assert ov_data["finance_summary"]["total_cash_and_bank"] == "0.00"
+    assert ov_data["dashboard_analytics"]["sales_count"] == 0
+    assert ov_data["sms_balances"]["total_balance"] == "62.34"

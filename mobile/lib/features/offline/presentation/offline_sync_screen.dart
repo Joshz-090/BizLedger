@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/offline/offline_store.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -31,16 +33,17 @@ class OfflineSyncScreen extends ConsumerWidget {
 
     final syncState = ref.watch(offlineSyncControllerProvider);
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
     final canCreateSale = biz.hasPermission('sale:write');
     final canCreateCustomer = biz.hasPermission('customer:write');
     final canCreateExpense = biz.hasPermission('expense:write');
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Offline & Sync Center'),
+        title: Text(s.tr('Offline & Sync Center')),
         actions: [
           IconButton(
-            tooltip: 'Sync Catalog Snapshot',
+            tooltip: s.tr('Sync Catalog Snapshot'),
             onPressed: syncState.isRefreshingCatalog
                 ? null
                 : () => ref
@@ -69,7 +72,7 @@ class OfflineSyncScreen extends ConsumerWidget {
                         biz.defaultCurrency,
                       ),
               icon: const Icon(Icons.point_of_sale_outlined),
-              label: const Text('New Offline Sale'),
+              label: Text(s.tr('New Offline Sale')),
             )
           : null,
       body: ListView(
@@ -101,7 +104,7 @@ class OfflineSyncScreen extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  syncState.errorMessage!,
+                  ErrorTranslator.toUserMessage(syncState.errorMessage!, s),
                   style: const TextStyle(color: AppTheme.errorRed),
                 ),
               ),

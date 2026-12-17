@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/inventory/data/inventory_repository.dart';
 import 'package:bizledger/features/inventory/domain/inventory_models.dart';
 import 'package:bizledger/features/products/presentation/product_controller.dart';
@@ -36,6 +37,7 @@ class InventoryActions {
         .read(inventoryRepositoryProvider)
         .adjustStock(_businessId, input);
     _ref.invalidate(inventorySummaryProvider);
+    _ref.invalidate(dashboardOverviewProvider);
     _ref.invalidate(inventoryMovementsProvider(null));
     _ref.invalidate(inventoryMovementsProvider(input.productId));
     _ref.invalidate(productsProvider);

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
 import 'package:bizledger/features/products/presentation/product_controller.dart';
 import 'package:bizledger/features/purchases/data/purchase_repository.dart';
@@ -146,6 +147,7 @@ class PurchasesNotifier
     ref.invalidate(purchasesSummaryProvider);
     ref.invalidate(productsProvider);
     ref.invalidate(inventorySummaryProvider);
+    ref.invalidate(dashboardOverviewProvider);
     ref.invalidate(inventoryMovementsProvider);
     ref.invalidate(suppliersProvider);
     if (purchaseId != null) {

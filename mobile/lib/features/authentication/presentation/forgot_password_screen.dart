@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/validators.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/features/authentication/presentation/auth_controller.dart';
 
-/// Screen 5: Password recovery screen via Supabase Auth email reset.
+/// Screen 5: Password recovery screen supporting English & Amharic with plain-language errors.
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
@@ -19,6 +21,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   bool _isSubmitting = false;
   bool _emailSent = false;
+  Object? _lastError;
 
   @override
   void dispose() {
@@ -27,8 +30,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _lastError = null;
+    });
     try {
       await ref
           .read(authControllerProvider.notifier)
@@ -38,7 +45,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       }
     } catch (exc) {
       if (mounted) {
-        showAppSnackBar(context, exc.toString(), isError: true);
+        final s = ref.read(appStringsProvider);
+        final friendly = ErrorTranslator.toUserMessage(exc, s);
+        setState(() => _lastError = exc);
+        showAppSnackBar(context, friendly, isError: true);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -48,8 +58,20 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
+    final errorText =
+        _lastError == null ? null : ErrorTranslator.toUserMessage(_lastError!, s);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Password Recovery')),
+      appBar: AppBar(
+        title: Text(s.passwordRecovery),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: LanguageToggleChip(),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -70,14 +92,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              'Reset Link Sent',
+                              s.resetLinkSent,
                               style: theme.textTheme.titleLarge?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'If an account exists for ${_emailController.text.trim()}, you will receive password recovery instructions shortly.',
+                              s.resetLinkSentBody(_emailController.text.trim()),
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
@@ -86,7 +108,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                             const SizedBox(height: 20),
                             FilledButton(
                               onPressed: () => Navigator.of(context).pop(),
-                              child: const Text('Back to Sign In'),
+                              child: Text(s.backToSignIn),
                             ),
                           ],
                         ),
@@ -98,14 +120,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'Reset your password',
+                            s.resetYourPassword,
                             style: theme.textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Enter the email address associated with your BizLedger account.',
+                            s.resetPasswordPrompt,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -114,13 +136,43 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Email Address',
-                              prefixIcon: Icon(Icons.email_outlined),
+                            decoration: InputDecoration(
+                              labelText: s.emailAddress,
+                              prefixIcon: const Icon(Icons.email_outlined),
                             ),
-                            validator: (v) => Validators.email(v),
+                            validator: (v) => Validators.email(v, strings: s),
                           ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 16),
+                          if (errorText != null) ...[
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.errorContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.error_outline_rounded,
+                                    size: 20,
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      errorText,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onErrorContainer,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           FilledButton(
                             onPressed: _isSubmitting ? null : _submit,
                             child: _isSubmitting
@@ -132,7 +184,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Text('Send Recovery Email'),
+                                : Text(s.sendRecoveryEmail),
                           ),
                         ],
                       ),

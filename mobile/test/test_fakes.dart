@@ -8,10 +8,12 @@ import 'package:bizledger/features/authentication/data/auth_repository.dart';
 import 'package:bizledger/features/authentication/domain/user_profile.dart';
 import 'package:bizledger/features/businesses/data/business_repository.dart';
 import 'package:bizledger/features/businesses/domain/business_model.dart';
+import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/categories/data/category_repository.dart';
 import 'package:bizledger/features/categories/domain/category_model.dart';
 import 'package:bizledger/features/customers/data/customer_repository.dart';
 import 'package:bizledger/features/customers/domain/customer_model.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/inventory/data/inventory_repository.dart';
 import 'package:bizledger/features/inventory/domain/inventory_models.dart';
 import 'package:bizledger/features/products/data/product_repository.dart';
@@ -2389,5 +2391,65 @@ List<Override> buildTestOverrides({
     aiRepositoryProvider.overrideWithValue(assistantRepo),
     integrationRepositoryProvider.overrideWithValue(intRepo),
     notificationRepositoryProvider.overrideWithValue(notifRepo),
+    dashboardRepositoryProvider.overrideWith(
+      (ref) => _FakeDashboardRepository(
+        ref: ref,
+        invRepo: invRepo,
+        saleRepo: slRepo,
+        purRepo: purRepo,
+        finRepo: finRepo,
+        anaRepo: anaRepo,
+        intRepo: intRepo,
+      ),
+    ),
   ];
+}
+
+class _FakeDashboardRepository implements DashboardRepository {
+  _FakeDashboardRepository({
+    required this.ref,
+    required this.invRepo,
+    required this.saleRepo,
+    required this.purRepo,
+    required this.finRepo,
+    required this.anaRepo,
+    required this.intRepo,
+  });
+
+  final Ref ref;
+  final FakeInventoryRepository invRepo;
+  final FakeSaleRepository saleRepo;
+  final FakePurchaseRepository purRepo;
+  final FakeFinanceRepository finRepo;
+  final FakeAnalyticsRepository anaRepo;
+  final FakeIntegrationRepository intRepo;
+
+  @override
+  Future<DashboardOverviewModel> getOverview(String businessId) async {
+    final biz = ref.read(activeBusinessProvider);
+    final inv = await invRepo.getSummary(businessId);
+    final sales = biz != null && biz.hasPermission('sale:read')
+        ? await saleRepo.getSummary(businessId)
+        : null;
+    final purchases = biz != null && biz.hasPermission('purchase:read')
+        ? await purRepo.getSummary(businessId)
+        : null;
+    final finance = biz != null && biz.hasPermission('finance:read')
+        ? await finRepo.getSummary(businessId)
+        : null;
+    final analytics = biz != null && biz.hasPermission('analytics:read')
+        ? await anaRepo.getDashboard(businessId)
+        : null;
+    final sms = biz != null && biz.hasPermission('sms:read')
+        ? await intRepo.getSmsBalances(businessId)
+        : null;
+    return DashboardOverviewModel(
+      inventorySummary: inv,
+      salesSummary: sales,
+      purchasesSummary: purchases,
+      financeSummary: finance,
+      dashboardAnalytics: analytics,
+      smsBalances: sms,
+    );
+  }
 }

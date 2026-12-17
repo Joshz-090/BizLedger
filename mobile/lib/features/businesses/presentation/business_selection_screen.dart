@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/authentication/presentation/auth_controller.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
@@ -14,23 +15,24 @@ class BusinessSelectionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(businessControllerProvider);
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Business'),
+        title: Text(s.tr('Select Business')),
         actions: [
           IconButton(
-            tooltip: 'Invitations',
+            tooltip: s.tr('Invitations'),
             onPressed: () => context.push('/invitations'),
             icon: const Icon(Icons.mail_outline_rounded),
           ),
           IconButton(
-            tooltip: 'Create Business',
+            tooltip: s.tr('Create Business'),
             onPressed: () => context.push('/businesses/create'),
             icon: const Icon(Icons.add_business_outlined),
           ),
           IconButton(
-            tooltip: 'Sign Out',
+            tooltip: s.tr('Sign Out'),
             onPressed: () =>
                 ref.read(authControllerProvider.notifier).signOut(),
             icon: const Icon(Icons.logout_rounded),
@@ -73,7 +75,7 @@ class BusinessSelectionScreen extends ConsumerWidget {
                   return OutlinedButton.icon(
                     onPressed: () => context.push('/businesses/create'),
                     icon: const Icon(Icons.add_business_outlined),
-                    label: const Text('Add Another Business'),
+                    label: Text(s.tr('Add Another Business')),
                   );
                 }
 

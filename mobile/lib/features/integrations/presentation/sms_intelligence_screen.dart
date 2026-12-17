@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -30,15 +32,16 @@ class SmsIntelligenceScreen extends ConsumerWidget {
     }
 
     final canProcess = biz.hasPermission('sms:process');
+    final s = ref.watch(appStringsProvider);
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('SMS Transaction Intelligence'),
-          bottom: const TabBar(
+          title: Text(s.tr('SMS Transaction Intelligence')),
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Balances & Review'),
-              Tab(text: 'Auto-Sync & Banks'),
+              Tab(text: s.tr('Balances & Review')),
+              Tab(text: s.tr('Auto-Sync & Banks')),
             ],
           ),
         ),
@@ -168,6 +171,7 @@ class _CandidatesTab extends ConsumerWidget {
     final canConfirm = biz.hasPermission('sms:confirm');
     final canProcess = biz.hasPermission('sms:process');
     final theme = Theme.of(context);
+    final str = ref.watch(appStringsProvider);
 
     return Column(
       children: [
@@ -187,7 +191,7 @@ class _CandidatesTab extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(opt.$2),
+                    label: Text(str.tr(opt.$2)),
                     selected: filter == opt.$1,
                     onSelected: (_) => ref
                         .read(smsCandidateFilterProvider.notifier)
@@ -633,6 +637,7 @@ class _BalancesHeaderCard extends ConsumerWidget {
     final busy = ref.watch(smsSyncBusyProvider);
     final canProcess = biz.hasPermission('sms:process');
     final theme = Theme.of(context);
+    final str = ref.watch(appStringsProvider);
 
     SmsSourceConfigModel? androidSrc;
     for (final s in srcAsync.valueOrNull ?? const <SmsSourceConfigModel>[]) {
@@ -656,7 +661,9 @@ class _BalancesHeaderCard extends ConsumerWidget {
           ),
           error: (e, _) => Row(
             children: [
-              Expanded(child: Text('Balance summary unavailable: $e')),
+              Expanded(
+                child: Text(ErrorTranslator.toUserMessage(e, str)),
+              ),
               IconButton(
                 onPressed: () => ref.invalidate(smsBalancesProvider),
                 icon: const Icon(Icons.refresh_rounded),
@@ -679,7 +686,7 @@ class _BalancesHeaderCard extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Combined Business Balance (SMS)',
+                        str.tr('Combined Business Balance (SMS)'),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -918,6 +925,7 @@ class _SourcesPrivacyTabState extends ConsumerState<_SourcesPrivacyTab> {
     final busy = ref.watch(smsSyncBusyProvider);
     final canEdit = biz.hasPermission('sms:process');
     final theme = Theme.of(context);
+    final str = ref.watch(appStringsProvider);
 
     return async.when(
       loading: () => const LoadingView(),
@@ -950,9 +958,9 @@ class _SourcesPrivacyTabState extends ConsumerState<_SourcesPrivacyTab> {
                   children: [
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Automatic Background SMS Reader',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                      title: Text(
+                        str.tr('Automatic Background SMS Reader'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       subtitle: Text(
                         isAutoActive
@@ -1002,7 +1010,7 @@ class _SourcesPrivacyTabState extends ConsumerState<_SourcesPrivacyTab> {
                     const Divider(),
                     const SizedBox(height: 6),
                     Text(
-                      'Select Business Banks & Wallets to Read',
+                      str.tr('Select Business Banks & Wallets to Read'),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),

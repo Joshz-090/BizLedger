@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/categories/data/category_repository.dart';
 import 'package:bizledger/features/categories/domain/category_model.dart';
+import 'package:bizledger/features/dashboard/data/dashboard_repository.dart';
 import 'package:bizledger/features/inventory/presentation/inventory_controller.dart';
 
 class CategoryQuery {
@@ -94,6 +95,7 @@ class CategoryActions {
     _ref.invalidate(categoriesProvider(false));
     _ref.invalidate(categoriesProvider(true));
     _ref.invalidate(inventorySummaryProvider);
+    _ref.invalidate(dashboardOverviewProvider);
   }
 }
 

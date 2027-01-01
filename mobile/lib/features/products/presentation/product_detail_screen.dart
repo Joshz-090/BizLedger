@@ -103,6 +103,15 @@ class ProductDetailScreen extends ConsumerWidget {
                       children: [
                         Row(
                           children: [
+                            if (product.imageUrl != null &&
+                                product.imageUrl!.trim().isNotEmpty) ...[
+                              ProductImageThumbnail(
+                                imagePathOrUrl: product.imageUrl,
+                                size: 64,
+                                borderRadius: 14,
+                              ),
+                              const SizedBox(width: 12),
+                            ],
                             Expanded(
                               child: Text(
                                 product.name,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -267,6 +269,79 @@ class _MetricCardState extends State<MetricCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Displays a product photo from local phone storage or an HTTP(S) URL.
+class ProductImageThumbnail extends StatelessWidget {
+  const ProductImageThumbnail({
+    super.key,
+    required this.imagePathOrUrl,
+    this.size = 56,
+    this.borderRadius = 12,
+  });
+
+  final String? imagePathOrUrl;
+  final double size;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final raw = (imagePathOrUrl ?? '').trim();
+
+    Widget placeholder() => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(borderRadius),
+      ),
+      child: Icon(
+        Icons.inventory_2_outlined,
+        size: size * 0.45,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    if (raw.isEmpty) {
+      return placeholder();
+    }
+
+    final uri = Uri.tryParse(raw);
+    final isRemote =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+
+    Widget imageWidget;
+    if (isRemote) {
+      imageWidget = Image.network(
+        raw,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => placeholder(),
+      );
+    } else {
+      final localPath = (uri != null && uri.scheme == 'file')
+          ? uri.toFilePath()
+          : raw;
+      final file = File(localPath);
+      if (!file.existsSync()) {
+        return placeholder();
+      }
+      imageWidget = Image.file(
+        file,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => placeholder(),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: imageWidget,
     );
   }
 }

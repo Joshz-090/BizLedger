@@ -1,9 +1,15 @@
+import 'dart:io';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/utils/validators.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
@@ -36,10 +42,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   final _minStockCtrl = TextEditingController(text: '0');
   final _openingStockCtrl = TextEditingController(text: '0');
   final _openingReasonCtrl = TextEditingController();
-  final _imageUrlCtrl = TextEditingController();
 
   String _unit = 'piece';
   String? _categoryId;
+  String? _imagePath;
   bool _populated = false;
   bool _isSubmitting = false;
 
@@ -54,7 +60,6 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _minStockCtrl.dispose();
     _openingStockCtrl.dispose();
     _openingReasonCtrl.dispose();
-    _imageUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -64,13 +69,48 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _skuCtrl.text = product.sku;
     _barcodeCtrl.text = product.barcode ?? '';
     _descriptionCtrl.text = product.description ?? '';
-    _imageUrlCtrl.text = product.imageUrl ?? '';
+    _imagePath = product.imageUrl;
     _purchaseCostCtrl.text = product.purchaseCost.toStringAsFixed(2);
     _sellingPriceCtrl.text = product.sellingPrice.toStringAsFixed(2);
     _minStockCtrl.text = Formatters.decimalPlain(product.minStockThreshold);
     _unit = product.unit;
     _categoryId = product.categoryId;
     _populated = true;
+  }
+
+  Future<void> _pickProductImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      final docsDir = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory(p.join(docsDir.path, 'product_images'));
+      if (!await imagesDir.exists()) {
+        await imagesDir.create(recursive: true);
+      }
+      final ext = p.extension(picked.path).isNotEmpty
+          ? p.extension(picked.path)
+          : '.jpg';
+      final savedFile = await File(picked.path).copy(
+        p.join(imagesDir.path, '${const Uuid().v4()}$ext'),
+      );
+      if (mounted) {
+        setState(() => _imagePath = savedFile.path);
+      }
+    } catch (_) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'Could not load image from storage.',
+          isError: true,
+        );
+      }
+    }
   }
 
   Future<void> _submit() async {
@@ -93,7 +133,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             purchaseCost: Decimal.parse(_purchaseCostCtrl.text.trim()),
             sellingPrice: Decimal.parse(_sellingPriceCtrl.text.trim()),
             minStockThreshold: Decimal.parse(_minStockCtrl.text.trim()),
-            imageUrl: _imageUrlCtrl.text,
+            imageUrl: _imagePath ?? '',
           ),
         );
         if (mounted) {
@@ -114,7 +154,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             minStockThreshold: Decimal.parse(_minStockCtrl.text.trim()),
             openingStock: Decimal.parse(_openingStockCtrl.text.trim()),
             openingStockReason: _openingReasonCtrl.text,
-            imageUrl: _imageUrlCtrl.text,
+            imageUrl: _imagePath,
             idempotencyKey: const Uuid().v4(),
           ),
         );
@@ -340,13 +380,103 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       ),
                     ],
                     const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _imageUrlCtrl,
-                      keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(
-                        labelText: 'Product Image URL (optional)',
-                        hintText: 'https://...',
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final s = ref.watch(appStringsProvider);
+                        final theme = Theme.of(context);
+                        return Card(
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.tr('Product Photo (optional)'),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    ProductImageThumbnail(
+                                      imagePathOrUrl: _imagePath,
+                                      size: 72,
+                                      borderRadius: 12,
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              minimumSize: const Size(0, 40),
+                                            ),
+                                            onPressed: _isSubmitting
+                                                ? null
+                                                : () => _pickProductImage(
+                                                    ImageSource.gallery,
+                                                  ),
+                                            icon: const Icon(
+                                              Icons.photo_library_outlined,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              s.tr('Choose from Storage'),
+                                            ),
+                                          ),
+                                          OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              minimumSize: const Size(0, 40),
+                                            ),
+                                            onPressed: _isSubmitting
+                                                ? null
+                                                : () => _pickProductImage(
+                                                    ImageSource.camera,
+                                                  ),
+                                            icon: const Icon(
+                                              Icons.photo_camera_outlined,
+                                              size: 18,
+                                            ),
+                                            label: Text(s.tr('Take Photo')),
+                                          ),
+                                          if (_imagePath != null &&
+                                              _imagePath!.trim().isNotEmpty)
+                                            TextButton.icon(
+                                              style: TextButton.styleFrom(
+                                                foregroundColor:
+                                                    theme.colorScheme.error,
+                                              ),
+                                              onPressed: _isSubmitting
+                                                  ? null
+                                                  : () => setState(
+                                                      () => _imagePath = null,
+                                                    ),
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
+                                              ),
+                                              label: Text(s.tr('Remove')),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

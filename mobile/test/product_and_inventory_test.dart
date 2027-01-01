@@ -92,6 +92,11 @@ void main() {
       await tester.tap(find.text('Piece').last);
       await tester.pumpAndSettle();
 
+      // Verify local storage photo picker is shown instead of URL text field
+      expect(find.text('Product Photo (optional)'), findsOneWidget);
+      expect(find.text('Choose from Storage'), findsOneWidget);
+      expect(find.text('Take Photo'), findsOneWidget);
+
       // Fill product form
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Product Name *'),

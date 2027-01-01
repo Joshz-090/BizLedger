@@ -449,5 +449,10 @@ class AppStrings {
     'Guest (Walk-in)': 'እንግዳ ደንበኛ',
     'Number only': 'ቁጥር ብቻ',
     'Unitless': 'መለኪያ የሌለው',
+    'Product Photo (optional)': 'የምርት ፎቶ (አማራጭ)',
+    'Choose from Storage': 'ከስልክ ማህደር ይምረጡ',
+    'Take Photo': 'ፎቶ አንሳ',
+    'Remove': 'አስወግድ',
+    'Could not load image from storage.': 'ምስሉን ከማህደር መጫን አልተቻለም።',
   };
 }

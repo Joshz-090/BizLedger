@@ -206,6 +206,15 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                             padding: const EdgeInsets.all(14),
                             child: Row(
                               children: [
+                                if (product.imageUrl != null &&
+                                    product.imageUrl!.trim().isNotEmpty) ...[
+                                  ProductImageThumbnail(
+                                    imagePathOrUrl: product.imageUrl,
+                                    size: 54,
+                                    borderRadius: 12,
+                                  ),
+                                  const SizedBox(width: 12),
+                                ],
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:

@@ -737,3 +737,117 @@ class TrialBalanceModel {
     );
   }
 }
+
+class CashClosingPreviewModel {
+  const CashClosingPreviewModel({
+    required this.businessId,
+    required this.financialAccountId,
+    required this.financialAccountName,
+    required this.accountType,
+    required this.currency,
+    required this.closingDate,
+    required this.openingBalance,
+    required this.cashInflowsToday,
+    required this.cashOutflowsToday,
+    required this.expectedBalance,
+    required this.alreadyClosedToday,
+    this.lastClosingAt,
+  });
+
+  final String businessId;
+  final String financialAccountId;
+  final String financialAccountName;
+  final String accountType;
+  final String currency;
+  final DateTime closingDate;
+  final Decimal openingBalance;
+  final Decimal cashInflowsToday;
+  final Decimal cashOutflowsToday;
+  final Decimal expectedBalance;
+  final bool alreadyClosedToday;
+  final DateTime? lastClosingAt;
+
+  factory CashClosingPreviewModel.fromJson(Map<String, dynamic> json) {
+    return CashClosingPreviewModel(
+      businessId: json['business_id'].toString(),
+      financialAccountId: json['financial_account_id'].toString(),
+      financialAccountName: json['financial_account_name'] as String,
+      accountType: json['account_type'] as String,
+      currency: json['currency'] as String? ?? 'ETB',
+      closingDate: DateTime.parse(json['closing_date'] as String),
+      openingBalance: _dec(json['opening_balance']),
+      cashInflowsToday: _dec(json['cash_inflows_today']),
+      cashOutflowsToday: _dec(json['cash_outflows_today']),
+      expectedBalance: _dec(json['expected_balance']),
+      alreadyClosedToday: json['already_closed_today'] as bool? ?? false,
+      lastClosingAt: json['last_closing_at'] != null
+          ? DateTime.parse(json['last_closing_at'] as String)
+          : null,
+    );
+  }
+}
+
+class CashClosingModel {
+  const CashClosingModel({
+    required this.id,
+    required this.businessId,
+    required this.referenceNumber,
+    required this.financialAccountId,
+    this.financialAccountName,
+    required this.closingDate,
+    required this.openingBalance,
+    required this.cashInflowsToday,
+    required this.cashOutflowsToday,
+    required this.expectedBalance,
+    required this.countedBalance,
+    required this.varianceAmount,
+    required this.currency,
+    this.notes,
+    required this.status,
+    this.journalEntryId,
+    this.closedByName,
+    required this.closedAt,
+  });
+
+  final String id;
+  final String businessId;
+  final String referenceNumber;
+  final String financialAccountId;
+  final String? financialAccountName;
+  final DateTime closingDate;
+  final Decimal openingBalance;
+  final Decimal cashInflowsToday;
+  final Decimal cashOutflowsToday;
+  final Decimal expectedBalance;
+  final Decimal countedBalance;
+  final Decimal varianceAmount;
+  final String currency;
+  final String? notes;
+  final String status;
+  final String? journalEntryId;
+  final String? closedByName;
+  final DateTime closedAt;
+
+  factory CashClosingModel.fromJson(Map<String, dynamic> json) {
+    return CashClosingModel(
+      id: json['id'].toString(),
+      businessId: json['business_id'].toString(),
+      referenceNumber: json['reference_number'] as String,
+      financialAccountId: json['financial_account_id'].toString(),
+      financialAccountName: json['financial_account_name'] as String?,
+      closingDate: DateTime.parse(json['closing_date'] as String),
+      openingBalance: _dec(json['opening_balance']),
+      cashInflowsToday: _dec(json['cash_inflows_today']),
+      cashOutflowsToday: _dec(json['cash_outflows_today']),
+      expectedBalance: _dec(json['expected_balance']),
+      countedBalance: _dec(json['counted_balance']),
+      varianceAmount: _dec(json['variance_amount']),
+      currency: json['currency'] as String? ?? 'ETB',
+      notes: json['notes'] as String?,
+      status: json['status'] as String? ?? 'completed',
+      journalEntryId: json['journal_entry_id']?.toString(),
+      closedByName: json['closed_by_name'] as String?,
+      closedAt: DateTime.parse(json['closed_at'] as String),
+    );
+  }
+}

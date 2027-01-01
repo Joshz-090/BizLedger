@@ -1,12 +1,13 @@
 """Financial management ORM models: Accounts, Transfers, Income, Expenses, and Adjustments."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 import uuid
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -622,4 +623,95 @@ class FinancialAdjustment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="fin_adj_type_valid",
         ),
         Index("ix_fin_adj_business_date", "business_id", "adjustment_date"),
+    )
+
+
+class CashClosing(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """End-of-day cash/account register reconciliation and variance record."""
+
+    __tablename__ = "cash_closings"
+
+    business_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("businesses.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    reference_number: Mapped[str] = mapped_column(String(40), nullable=False)
+    financial_account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), nullable=False
+    )
+    closing_date: Mapped[date] = mapped_column(Date, nullable=False)
+    opening_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    cash_inflows_today: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    cash_outflows_today: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    expected_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    counted_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    variance_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="completed")
+    idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    journal_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    closed_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    closed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+    financial_account = relationship(
+        "FinancialAccount",
+        foreign_keys=[financial_account_id],
+        primaryjoin="CashClosing.financial_account_id == FinancialAccount.id",
+    )
+    closed_by = relationship("User", foreign_keys=[closed_by_user_id])
+
+    __table_args__ = (
+        UniqueConstraint(
+            "business_id", "reference_number", name="uq_cash_closings_business_ref"
+        ),
+        ForeignKeyConstraint(
+            ["business_id", "financial_account_id"],
+            ["financial_accounts.business_id", "financial_accounts.id"],
+            ondelete="RESTRICT",
+            name="fk_cash_closings_same_business_acc",
+        ),
+        ForeignKeyConstraint(
+            ["business_id", "journal_entry_id"],
+            ["journal_entries.business_id", "journal_entries.id"],
+            ondelete="RESTRICT",
+            name="fk_cash_closings_same_business_je",
+        ),
+        CheckConstraint("counted_balance >= 0", name="cash_closing_counted_non_neg"),
+        CheckConstraint("status IN ('completed')", name="cash_closing_status_valid"),
+        Index(
+            "uq_cash_closings_business_idempotency",
+            business_id,
+            idempotency_key,
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+        Index(
+            "ix_cash_closings_business_date",
+            "business_id",
+            "closing_date",
+            "closed_at",
+        ),
     )

@@ -53,6 +53,7 @@ import 'package:bizledger/features/analytics/presentation/profit_and_loss_screen
 import 'package:bizledger/features/analytics/presentation/report_detail_screens.dart';
 import 'package:bizledger/features/finance/presentation/accounting_screen.dart';
 import 'package:bizledger/features/finance/presentation/accounts_and_transfers_screen.dart';
+import 'package:bizledger/features/finance/presentation/cash_closing_screen.dart';
 import 'package:bizledger/features/finance/presentation/debt_reports_screen.dart';
 import 'package:bizledger/features/finance/presentation/expense_list_screen.dart';
 import 'package:bizledger/features/finance/presentation/finance_hub_screen.dart';
@@ -288,6 +289,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/finance/accounts',
         builder: (_, _) => const AccountsAndTransfersScreen(),
+      ),
+      GoRoute(
+        path: '/finance/cash-closing',
+        builder: (_, _) => const CashClosingScreen(),
       ),
       GoRoute(
         path: '/finance/income',

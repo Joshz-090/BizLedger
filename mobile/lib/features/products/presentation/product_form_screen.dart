@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/utils/validators.dart';
+import 'package:bizledger/core/widgets/barcode_scanner_sheet.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
@@ -249,8 +250,21 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _barcodeCtrl,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Barcode (optional)',
+                              suffixIcon: IconButton(
+                                tooltip: 'Scan Barcode',
+                                icon: const Icon(Icons.qr_code_scanner_rounded),
+                                onPressed: () async {
+                                  final code = await showBarcodeScannerSheet(
+                                    context,
+                                    title: 'Scan Product Barcode',
+                                  );
+                                  if (code != null && mounted) {
+                                    setState(() => _barcodeCtrl.text = code);
+                                  }
+                                },
+                              ),
                             ),
                           ),
                         ),

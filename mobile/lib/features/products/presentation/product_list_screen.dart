@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/barcode_scanner_sheet.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
@@ -85,8 +86,26 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
               decoration: InputDecoration(
                 hintText: s.tr('Search by name, SKU, or barcode...'),
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Scan Barcode',
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      onPressed: () async {
+                        final code = await showBarcodeScannerSheet(
+                          context,
+                          title: 'Search by Barcode',
+                        );
+                        if (code != null && mounted) {
+                          _searchController.text = code;
+                          ref.read(productFilterProvider.notifier).setSearch(code);
+                          setState(() {});
+                        }
+                      },
+                    ),
+                    if (_searchController.text.isNotEmpty)
+                      IconButton(
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _searchController.clear();
@@ -95,8 +114,9 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                               .setSearch('');
                           setState(() {});
                         },
-                      )
-                    : null,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/barcode_scanner_sheet.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/customers/data/customer_repository.dart';
@@ -126,6 +127,10 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
     );
     if (product == null) return;
 
+    _addProductToCart(product);
+  }
+
+  void _addProductToCart(ProductModel product) {
     setState(() {
       final idx = _lines.indexWhere((e) => e.product.id == product.id);
       if (idx >= 0) {
@@ -141,6 +146,47 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
         );
       }
     });
+  }
+
+  Future<void> _scanProductBarcode() async {
+    final biz = ref.read(activeBusinessProvider);
+    if (biz == null) return;
+    final code = await showBarcodeScannerSheet(
+      context,
+      title: 'Scan Product to Add',
+    );
+    if (code == null || !mounted) return;
+    try {
+      final page = await ref.read(productRepositoryProvider).listProducts(
+            biz.id,
+            search: code,
+            limit: 20,
+          );
+      final normalized = code.trim().toLowerCase();
+      ProductModel? match;
+      for (final p in page.items) {
+        if ((p.barcode?.trim().toLowerCase() == normalized) ||
+            p.sku.trim().toLowerCase() == normalized) {
+          match = p;
+          break;
+        }
+      }
+      match ??= page.items.length == 1 ? page.items.first : null;
+      if (match != null) {
+        _addProductToCart(match);
+        if (mounted) {
+          showAppSnackBar(context, 'Added ${match.name} to cart');
+        }
+      } else if (mounted) {
+        showAppSnackBar(
+          context,
+          'No product matched barcode "$code"',
+          isError: true,
+        );
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, e.toString(), isError: true);
+    }
   }
 
   Future<void> _editCartLine(_CartLine line) async {
@@ -254,6 +300,41 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
       );
     }
 
+    final creditLimit = _selectedCustomer?.creditLimit;
+    if (status == 'completed' && creditLimit != null) {
+      final paidNow = initialPayment?.amount ?? Decimal.zero;
+      final newUnpaid = _grandTotal - paidNow;
+      if (newUnpaid > Decimal.zero) {
+        final projected = _selectedCustomer!.outstandingBalance + newUnpaid;
+        if (projected > creditLimit) {
+          final proceed = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Credit Limit Exceeded'),
+              content: Text(
+                '${_selectedCustomer!.name} has a credit limit of '
+                '${Formatters.money(creditLimit, currency: ref.read(activeBusinessProvider)?.defaultCurrency ?? 'ETB')}. '
+                'This sale brings their balance to '
+                '${Formatters.money(projected, currency: ref.read(activeBusinessProvider)?.defaultCurrency ?? 'ETB')}.\n\n'
+                'Do you want to proceed anyway?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Proceed Anyway'),
+                ),
+              ],
+            ),
+          );
+          if (proceed != true) return;
+        }
+      }
+    }
+
     setState(() => _isSubmitting = true);
     try {
       final created = await ref.read(salesProvider.notifier).createSale(
@@ -320,17 +401,52 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
               onTap: _pickCustomer,
             ),
           ),
+          if (_selectedCustomer?.creditLimit != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Card(
+                color: (_selectedCustomer!.outstandingBalance + _grandTotal >
+                        _selectedCustomer!.creditLimit!)
+                    ? AppTheme.warningAmber.withValues(alpha: 0.14)
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.credit_score_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Credit Limit: ${Formatters.money(_selectedCustomer!.creditLimit!, currency: currency)} • Current Balance: ${Formatters.money(_selectedCustomer!.outstandingBalance, currency: currency)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 14),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Items (${_lines.length})',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+              Expanded(
+                child: Text(
+                  'Items (${_lines.length})',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
               ),
+              IconButton.filledTonal(
+                tooltip: 'Scan Barcode',
+                onPressed: _scanProductBarcode,
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+              ),
+              const SizedBox(width: 8),
               FilledButton.tonalIcon(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 40),

@@ -46,6 +46,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeControllerProvider);
     final currentLang = ref.watch(localeControllerProvider);
+    final useEthiopianCalendar = ref.watch(ethiopianCalendarProvider);
     final s = ref.watch(appStringsProvider);
     final user = ref.watch(authControllerProvider).user;
     final activeBiz = ref.watch(activeBusinessProvider);
@@ -302,6 +303,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           .read(themeControllerProvider.notifier)
                           .setThemeMode(modes.first);
                     },
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.calendar_month_outlined),
+                    title: const Text('Ethiopian Calendar (E.C.)'),
+                    subtitle: const Text(
+                      'Display dates in Ethiopian Calendar (e.g. Tahsas / ታኅሣሥ)',
+                    ),
+                    value: useEthiopianCalendar,
+                    onChanged: (v) => ref
+                        .read(ethiopianCalendarProvider.notifier)
+                        .setEnabled(v),
                   ),
                 ],
               ),

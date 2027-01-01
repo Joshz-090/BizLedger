@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/services/pdf_export_service.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_charts.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/analytics/presentation/analytics_controller.dart';
 import 'package:bizledger/features/analytics/presentation/analytics_hub_screen.dart';
+import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 
 class ProfitAndLossScreen extends ConsumerWidget {
   const ProfitAndLossScreen({super.key});
@@ -15,10 +18,56 @@ class ProfitAndLossScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pnlAsync = ref.watch(profitAndLossProvider);
+    final biz = ref.watch(activeBusinessProvider);
     final theme = Theme.of(context);
+    final pnlVal = pnlAsync.valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profit & Loss (P&L)')),
+      appBar: AppBar(
+        title: const Text('Profit & Loss (P&L)'),
+        actions: [
+          if (pnlVal != null) ...[
+            IconButton(
+              tooltip: 'Export CSV',
+              icon: const Icon(Icons.table_view_outlined),
+              onPressed: () async {
+                try {
+                  final csv = PdfExportService.buildPnlCsv(pnlVal);
+                  await PdfExportService.shareCsv(
+                    filename: 'BizLedger_PnL_${pnlVal.window.preset}.csv',
+                    csvContent: csv,
+                    subject: 'Profit & Loss Statement',
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(context, e.toString(), isError: true);
+                  }
+                }
+              },
+            ),
+            IconButton(
+              tooltip: 'Share P&L PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () async {
+                try {
+                  final bytes = await PdfExportService.buildProfitAndLossPdf(
+                    pnl: pnlVal,
+                    business: biz,
+                  );
+                  await PdfExportService.sharePdf(
+                    bytes,
+                    'BizLedger_PnL_${pnlVal.window.preset}.pdf',
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(context, e.toString(), isError: true);
+                  }
+                }
+              },
+            ),
+          ],
+        ],
+      ),
       body: Column(
         children: [
           const AnalyticsDateFilterBar(),

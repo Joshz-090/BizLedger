@@ -25,6 +25,7 @@ from app.models.business import (
 from app.models.catalog import Product, ProductCategory
 from app.models.finance import (
     AccountTransfer,
+    CashClosing,
     ExpenseCategory,
     ExpensePayment,
     ExpenseRecord,
@@ -62,6 +63,7 @@ __all__ = [
     "BusinessIntegration",
     "BusinessInvitation",
     "BusinessMembership",
+    "CashClosing",
     "ChartOfAccount",
     "Customer",
     "ExpenseCategory",

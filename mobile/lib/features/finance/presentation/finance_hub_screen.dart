@@ -165,6 +165,12 @@ class FinanceHubScreen extends ConsumerWidget {
                   onTap: () => context.push('/finance/accounts'),
                 ),
                 _NavTile(
+                  icon: Icons.lock_clock_outlined,
+                  title: 'Close Daily Register',
+                  subtitle: 'Reconcile physical cash & drawers against expected totals',
+                  onTap: () => context.push('/finance/cash-closing'),
+                ),
+                _NavTile(
                   icon: Icons.receipt_long_outlined,
                   title: s.tr('Operating Expenses'),
                   subtitle: 'Rent, salaries, utilities, paid & unpaid bills',

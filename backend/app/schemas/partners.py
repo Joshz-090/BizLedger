@@ -23,6 +23,7 @@ class CustomerCreateRequest(BaseModel):
     email: str | None = Field(default=None, max_length=320)
     address: str | None = Field(default=None, max_length=500)
     customer_type: Literal["individual", "organization"] = "individual"
+    credit_limit: Decimal | None = Field(default=None, ge=Decimal("0"))
     notes: str | None = Field(default=None, max_length=1000)
 
     @field_validator("name")
@@ -47,6 +48,7 @@ class CustomerUpdateRequest(BaseModel):
     email: str | None = Field(default=None, max_length=320)
     address: str | None = Field(default=None, max_length=500)
     customer_type: Literal["individual", "organization"] | None = None
+    credit_limit: Decimal | None = Field(default=None, ge=Decimal("0"))
     notes: str | None = Field(default=None, max_length=1000)
     is_active: bool | None = None
 
@@ -78,6 +80,7 @@ class CustomerResponse(BaseModel):
     email: str | None
     address: str | None
     customer_type: str
+    credit_limit: Decimal | None = None
     notes: str | None
     is_active: bool
     outstanding_balance: Decimal = Decimal("0.00")

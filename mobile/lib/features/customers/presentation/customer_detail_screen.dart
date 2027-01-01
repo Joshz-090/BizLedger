@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bizledger/app/theme/app_theme.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
+import 'package:bizledger/core/widgets/debt_reminder_sheet.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/customers/presentation/customer_controller.dart';
@@ -154,6 +155,70 @@ class CustomerDetailScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (customer.creditLimit != null) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Credit Limit Utilization',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                '${Formatters.money(customer.outstandingBalance, currency: currency)} / ${Formatters.money(customer.creditLimit!, currency: currency)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              minHeight: 8,
+                              value: customer.creditLimit! > Decimal.zero
+                                  ? (double.tryParse(customer
+                                              .outstandingBalance
+                                              .toString()) ??
+                                          0.0) /
+                                      (double.tryParse(
+                                              customer.creditLimit!.toString()) ??
+                                          1.0)
+                                  : 0.0,
+                              color: customer.outstandingBalance >
+                                      customer.creditLimit!
+                                  ? AppTheme.errorRed
+                                  : Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (customer.outstandingBalance > Decimal.zero) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: () => showDebtReminderSheet(
+                      context,
+                      customerName: customer.name,
+                      customerPhone: customer.phone,
+                      amountOwed: customer.outstandingBalance,
+                      currency: currency,
+                      businessName: activeBiz?.name ?? 'BizLedger',
+                      businessPhone: activeBiz?.phone,
+                    ),
+                    icon: const Icon(Icons.notifications_active_outlined),
+                    label: const Text('Send Payment Reminder (WhatsApp / SMS)'),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 Text(
                   'Sales History',

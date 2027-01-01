@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
 import 'package:bizledger/core/l10n/locale_controller.dart';
+import 'package:bizledger/core/services/pdf_export_service.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/biz_charts.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/analytics/presentation/analytics_controller.dart';
@@ -97,11 +99,51 @@ class AnalyticsHubScreen extends ConsumerWidget {
     }
 
     final dashAsync = ref.watch(dashboardAnalyticsProvider);
+    final pnlAsync = ref.watch(profitAndLossProvider);
+    final useEc = ref.watch(ethiopianCalendarProvider);
     final theme = Theme.of(context);
     final s = ref.watch(appStringsProvider);
+    final dashVal = dashAsync.valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.tr('Reports & Analytics'))),
+      appBar: AppBar(
+        title: Text(s.tr('Reports & Analytics')),
+        actions: [
+          IconButton(
+            tooltip: useEc
+                ? 'Switch to Gregorian Calendar'
+                : 'Switch to Ethiopian Calendar (E.C.)',
+            icon: Icon(
+              useEc ? Icons.calendar_month_rounded : Icons.event_outlined,
+              color: useEc ? theme.colorScheme.primary : null,
+            ),
+            onPressed: () =>
+                ref.read(ethiopianCalendarProvider.notifier).toggle(),
+          ),
+          if (dashVal != null)
+            IconButton(
+              tooltip: 'Export KPI Summary CSV',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () async {
+                try {
+                  final csv = PdfExportService.buildDashboardCsv(
+                    dashVal,
+                    business: biz,
+                  );
+                  await PdfExportService.shareCsv(
+                    filename: 'BizLedger_Analytics_${dashVal.window.preset}.csv',
+                    csvContent: csv,
+                    subject: '${biz.name} Analytics Summary',
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(context, e.toString(), isError: true);
+                  }
+                }
+              },
+            ),
+        ],
+      ),
       body: Column(
         children: [
           const AnalyticsDateFilterBar(),
@@ -137,7 +179,7 @@ class AnalyticsHubScreen extends ConsumerWidget {
                           ),
                         ),
                       Text(
-                        '${Formatters.dateOnly(dash.window.startDate)} to ${Formatters.dateOnly(dash.window.endDate)} (${dash.window.timezone})',
+                        '${Formatters.dateOnly(dash.window.startDate)} to ${Formatters.dateOnly(dash.window.endDate)} (${dash.window.timezone})${useEc ? ' • E.C.' : ''}',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -235,7 +277,82 @@ class AnalyticsHubScreen extends ConsumerWidget {
                           );
                         },
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
+                      if (pnlAsync.valueOrNull != null &&
+                          pnlAsync.valueOrNull!.periodicBreakdown.isNotEmpty)
+                        Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Revenue vs. Expenses Trend',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TrendBarChart(
+                                  items: [
+                                    for (final pt
+                                        in pnlAsync.valueOrNull!.periodicBreakdown)
+                                      ChartTrendDatum(
+                                        label: pt.label,
+                                        primaryValue: pt.amount,
+                                        secondaryValue: pt.secondaryAmount,
+                                      ),
+                                  ],
+                                  currency: dash.currency,
+                                  primaryLabel: 'Revenue',
+                                  secondaryLabel: 'Expenses',
+                                  primaryColor: AppTheme.successGreen,
+                                  secondaryColor: AppTheme.errorRed,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Liquid Funds Breakdown',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              DonutBreakdownChart(
+                                currency: dash.currency,
+                                centerLabel: 'Liquid Total',
+                                segments: [
+                                  DonutSegment(
+                                    label: 'Cash',
+                                    value: dash.cashBalance,
+                                    color: AppTheme.successGreen,
+                                  ),
+                                  DonutSegment(
+                                    label: 'Bank',
+                                    value: dash.bankBalance,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                  DonutSegment(
+                                    label: 'Mobile Money',
+                                    value: dash.mobileMoneyBalance,
+                                    color: AppTheme.secondaryAmber,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       Text(
                         s.tr('Detailed Reports'),
                         style: theme.textTheme.titleMedium?.copyWith(

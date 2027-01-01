@@ -42,6 +42,11 @@ def to_customer_response(
         email=customer.email,
         address=customer.address,
         customer_type=customer.customer_type,
+        credit_limit=(
+            Decimal(customer.credit_limit).quantize(Decimal("0.01"))
+            if customer.credit_limit is not None
+            else None
+        ),
         notes=customer.notes,
         is_active=customer.is_active,
         outstanding_balance=outstanding_balance.quantize(Decimal("0.01")),
@@ -191,6 +196,7 @@ class CustomerService:
             email=payload.email,
             address=payload.address,
             customer_type=payload.customer_type,
+            credit_limit=payload.credit_limit,
             notes=payload.notes,
             is_active=True,
             created_by_user_id=actor_user.id,

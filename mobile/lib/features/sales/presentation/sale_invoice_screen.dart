@@ -2,7 +2,9 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:bizledger/core/services/pdf_export_service.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/sales/presentation/sale_controller.dart';
@@ -16,9 +18,56 @@ class SaleInvoiceScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final biz = ref.watch(activeBusinessProvider);
     final saleAsync = ref.watch(saleDetailProvider(saleId));
+    final saleVal = saleAsync.valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Sales Invoice')),
+      appBar: AppBar(
+        title: const Text('Sales Invoice'),
+        actions: [
+          if (saleVal != null) ...[
+            IconButton(
+              tooltip: 'Print Receipt',
+              icon: const Icon(Icons.print_outlined),
+              onPressed: () async {
+                try {
+                  final bytes = await PdfExportService.buildSaleInvoicePdf(
+                    sale: saleVal,
+                    business: biz,
+                  );
+                  await PdfExportService.printPdf(
+                    bytes,
+                    'Invoice_${saleVal.invoiceNumber}',
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(context, e.toString(), isError: true);
+                  }
+                }
+              },
+            ),
+            IconButton(
+              tooltip: 'Share PDF',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () async {
+                try {
+                  final bytes = await PdfExportService.buildSaleInvoicePdf(
+                    sale: saleVal,
+                    business: biz,
+                  );
+                  await PdfExportService.sharePdf(
+                    bytes,
+                    'Invoice_${saleVal.invoiceNumber}.pdf',
+                  );
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(context, e.toString(), isError: true);
+                  }
+                }
+              },
+            ),
+          ],
+        ],
+      ),
       body: saleAsync.when(
         loading: () => const LoadingView(),
         error: (err, _) => ErrorStateView(message: err.toString()),
@@ -152,6 +201,66 @@ class SaleInvoiceScreen extends ConsumerWidget {
                         'Status: ${sale.status.toUpperCase()} (${sale.paymentStatus.toUpperCase()})',
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              try {
+                                final bytes =
+                                    await PdfExportService.buildSaleInvoicePdf(
+                                  sale: sale,
+                                  business: biz,
+                                );
+                                await PdfExportService.sharePdf(
+                                  bytes,
+                                  'Invoice_${sale.invoiceNumber}.pdf',
+                                );
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    e.toString(),
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
+                            icon: const Icon(Icons.picture_as_pdf_outlined),
+                            label: const Text('Share PDF'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              try {
+                                final bytes =
+                                    await PdfExportService.buildSaleInvoicePdf(
+                                  sale: sale,
+                                  business: biz,
+                                );
+                                await PdfExportService.printPdf(
+                                  bytes,
+                                  'Invoice_${sale.invoiceNumber}',
+                                );
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showAppSnackBar(
+                                    context,
+                                    e.toString(),
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
+                            icon: const Icon(Icons.print_outlined),
+                            label: const Text('Print'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

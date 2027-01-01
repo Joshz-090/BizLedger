@@ -9,6 +9,7 @@ class CustomerModel {
     this.email,
     this.address,
     required this.customerType,
+    this.creditLimit,
     this.notes,
     required this.isActive,
     required this.outstandingBalance,
@@ -25,6 +26,7 @@ class CustomerModel {
   final String? email;
   final String? address;
   final String customerType;
+  final Decimal? creditLimit;
   final String? notes;
   final bool isActive;
   final Decimal outstandingBalance;
@@ -42,6 +44,9 @@ class CustomerModel {
       email: json['email'] as String?,
       address: json['address'] as String?,
       customerType: (json['customer_type'] as String?) ?? 'individual',
+      creditLimit: json['credit_limit'] != null
+          ? Decimal.tryParse('${json['credit_limit']}')
+          : null,
       notes: json['notes'] as String?,
       isActive: (json['is_active'] as bool?) ?? true,
       outstandingBalance:
@@ -64,6 +69,7 @@ class CustomerCreateInput {
     this.email,
     this.address,
     this.customerType = 'individual',
+    this.creditLimit,
     this.notes,
   });
 
@@ -72,6 +78,7 @@ class CustomerCreateInput {
   final String? email;
   final String? address;
   final String customerType;
+  final Decimal? creditLimit;
   final String? notes;
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +88,7 @@ class CustomerCreateInput {
         if (address != null && address!.trim().isNotEmpty)
           'address': address!.trim(),
         'customer_type': customerType,
+        if (creditLimit != null) 'credit_limit': creditLimit!.toStringAsFixed(2),
         if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
       };
 }
@@ -92,6 +100,8 @@ class CustomerUpdateInput {
     this.email,
     this.address,
     this.customerType,
+    this.creditLimit,
+    this.clearCreditLimit = false,
     this.notes,
     this.isActive,
   });
@@ -101,6 +111,8 @@ class CustomerUpdateInput {
   final String? email;
   final String? address;
   final String? customerType;
+  final Decimal? creditLimit;
+  final bool clearCreditLimit;
   final String? notes;
   final bool? isActive;
 
@@ -111,6 +123,10 @@ class CustomerUpdateInput {
         if (address != null)
           'address': address!.trim().isEmpty ? null : address!.trim(),
         if (customerType != null) 'customer_type': customerType,
+        if (clearCreditLimit)
+          'credit_limit': null
+        else if (creditLimit != null)
+          'credit_limit': creditLimit!.toStringAsFixed(2),
         if (notes != null) 'notes': notes!.trim().isEmpty ? null : notes!.trim(),
         if (isActive != null) 'is_active': isActive,
       };

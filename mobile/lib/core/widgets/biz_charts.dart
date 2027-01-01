@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
@@ -136,43 +138,61 @@ class TrendBarChart extends StatelessWidget {
                                     ? 2.0
                                     : ((sVal / maxVal) * maxBarH).clamp(3.0, maxBarH);
 
-                                return Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Flexible(
-                                        child: Container(
-                                          width: secondaryLabel != null ? 10 : 16,
-                                          height: pH,
-                                          decoration: BoxDecoration(
-                                            color: pColor,
-                                            borderRadius: const BorderRadius.vertical(
-                                              top: Radius.circular(5),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      if (secondaryLabel != null &&
-                                          item.secondaryValue != null) ...[
-                                        const SizedBox(width: 2),
-                                        Flexible(
-                                          child: Container(
-                                            width: 10,
-                                            height: sH,
-                                            decoration: BoxDecoration(
-                                              color: secondaryColor,
-                                              borderRadius:
-                                                  const BorderRadius.vertical(
-                                                top: Radius.circular(5),
+                                return TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0.0, end: 1.0),
+                                  duration: const Duration(milliseconds: 520),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, t, _) {
+                                    return Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          Flexible(
+                                            child: Container(
+                                              width: secondaryLabel != null
+                                                  ? 10
+                                                  : 16,
+                                              height: (pH * t).clamp(
+                                                2.0,
+                                                maxBarH,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: pColor,
+                                                borderRadius:
+                                                    const BorderRadius.vertical(
+                                                  top: Radius.circular(5),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                                          if (secondaryLabel != null &&
+                                              item.secondaryValue != null) ...[
+                                            const SizedBox(width: 2),
+                                            Flexible(
+                                              child: Container(
+                                                width: 10,
+                                                height: (sH * t).clamp(
+                                                  2.0,
+                                                  maxBarH,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: secondaryColor,
+                                                  borderRadius:
+                                                      const BorderRadius.vertical(
+                                                    top: Radius.circular(5),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 );
                               },
                             ),
@@ -332,5 +352,193 @@ class BreakdownBarList extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+class DonutSegment {
+  const DonutSegment({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final Decimal value;
+  final Color color;
+}
+
+/// Interactive visual donut chart with smooth entry animation and legend.
+class DonutBreakdownChart extends StatelessWidget {
+  const DonutBreakdownChart({
+    super.key,
+    required this.segments,
+    required this.currency,
+    this.centerLabel = 'Total',
+    this.size = 124,
+  });
+
+  final List<DonutSegment> segments;
+  final String currency;
+  final String centerLabel;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final active = segments
+        .where((s) => s.value > Decimal.zero)
+        .toList(growable: false);
+    final total = active.fold<Decimal>(Decimal.zero, (acc, s) => acc + s.value);
+
+    if (active.isEmpty || total <= Decimal.zero) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Text(
+          'No positive balances to chart yet',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+
+    final totalDouble = double.tryParse(total.toString()) ?? 1.0;
+
+    return Row(
+      children: [
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeOutCubic,
+          builder: (context, progress, _) {
+            return SizedBox(
+              width: size,
+              height: size,
+              child: CustomPaint(
+                painter: _DonutPainter(
+                  segments: active,
+                  total: totalDouble,
+                  progress: progress,
+                  trackColor: theme.colorScheme.surfaceContainerHighest,
+                ),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          centerLabel,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            Formatters.money(total, currency: currency),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final seg in active)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: seg.color,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          seg.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        Formatters.money(seg.value, currency: currency),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DonutPainter extends CustomPainter {
+  const _DonutPainter({
+    required this.segments,
+    required this.total,
+    required this.progress,
+    required this.trackColor,
+  });
+
+  final List<DonutSegment> segments;
+  final double total;
+  final double progress;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.14;
+    final rect = Offset(stroke / 2, stroke / 2) &
+        Size(size.width - stroke, size.height - stroke);
+    final bgPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawArc(rect, 0, math.pi * 2, false, bgPaint);
+
+    var start = -math.pi / 2;
+    for (final seg in segments) {
+      final val = double.tryParse(seg.value.toString()) ?? 0.0;
+      if (val <= 0) continue;
+      final sweep = (val / total) * math.pi * 2 * progress;
+      final paint = Paint()
+        ..color = seg.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(rect, start, sweep, false, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.total != total ||
+        oldDelegate.segments.length != segments.length;
   }
 }

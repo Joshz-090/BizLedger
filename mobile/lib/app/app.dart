@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/router/app_router.dart';
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/features/authentication/presentation/theme_controller.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/integrations/presentation/integration_controller.dart';
@@ -26,6 +27,8 @@ class _BizLedgerAppState extends ConsumerState<BizLedgerApp>
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       ref.read(smsAutoSyncControllerProvider);
+      ref.read(localeControllerProvider);
+      ref.read(ethiopianCalendarProvider);
     });
   }
 

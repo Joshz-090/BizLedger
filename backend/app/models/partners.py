@@ -1,5 +1,6 @@
 """Business-scoped Customer and Supplier ORM models."""
 
+from decimal import Decimal
 import uuid
 
 from sqlalchemy import (
@@ -7,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -40,6 +42,9 @@ class Customer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     customer_type: Mapped[str] = mapped_column(
         String(20), nullable=False, default="individual"
     )
+    credit_limit: Mapped[Decimal | None] = mapped_column(
+        Numeric(14, 2), nullable=True
+    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -54,6 +59,10 @@ class Customer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             f"customer_type IN ({_CUSTOMER_TYPE_SQL})",
             name="customer_type_valid",
+        ),
+        CheckConstraint(
+            "credit_limit IS NULL OR credit_limit >= 0",
+            name="customer_credit_limit_non_negative",
         ),
         Index(
             "uq_active_customer_phone_per_business",

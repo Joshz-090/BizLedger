@@ -119,6 +119,27 @@ final journalEntriesProvider = FutureProvider<List<JournalEntryModel>>((
   return ref.read(financeRepositoryProvider).listJournalEntries(biz.id);
 });
 
+final cashClosingAccountIdProvider = StateProvider<String?>((ref) => null);
+
+final cashClosingPreviewProvider = FutureProvider<CashClosingPreviewModel?>((
+  ref,
+) async {
+  final biz = ref.watch(activeBusinessProvider);
+  final accountId = ref.watch(cashClosingAccountIdProvider);
+  if (biz == null) return null;
+  return ref
+      .read(financeRepositoryProvider)
+      .previewCashClosing(biz.id, financialAccountId: accountId);
+});
+
+final cashClosingsListProvider = FutureProvider<List<CashClosingModel>>((
+  ref,
+) async {
+  final biz = ref.watch(activeBusinessProvider);
+  if (biz == null) return const [];
+  return ref.read(financeRepositoryProvider).listCashClosings(biz.id);
+});
+
 final trialBalanceProvider = FutureProvider<TrialBalanceModel?>((ref) async {
   final biz = ref.watch(activeBusinessProvider);
   if (biz == null) return null;

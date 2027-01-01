@@ -5,10 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/services/pdf_export_service.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
+import 'package:bizledger/core/widgets/debt_reminder_sheet.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
+import 'package:bizledger/features/customers/presentation/customer_controller.dart';
 import 'package:bizledger/features/sales/domain/sale_model.dart';
 import 'package:bizledger/features/sales/presentation/sale_controller.dart';
 
@@ -401,6 +404,53 @@ class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> {
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: const Text('Invoice View'),
                     ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () async {
+                        final biz = ref.read(activeBusinessProvider);
+                        final bytes =
+                            await PdfExportService.buildSaleInvoicePdf(
+                          sale: sale,
+                          business: biz,
+                        );
+                        await PdfExportService.sharePdf(
+                          bytes,
+                          'Invoice_${sale.invoiceNumber}.pdf',
+                        );
+                      },
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('Share PDF'),
+                    ),
+                    if (sale.status == 'completed' &&
+                        sale.outstandingAmount > Decimal.zero &&
+                        sale.customerId != null)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () async {
+                          final biz = ref.read(activeBusinessProvider);
+                          final cust = await ref.read(
+                            customerDetailProvider(sale.customerId!).future,
+                          );
+                          if (!context.mounted) return;
+                          await showDebtReminderSheet(
+                            context,
+                            customerName:
+                                cust?.name ?? sale.customerName ?? 'Customer',
+                            customerPhone: cust?.phone,
+                            amountOwed: sale.outstandingAmount,
+                            currency: sale.currency,
+                            businessName: biz?.name ?? 'BizLedger',
+                            businessPhone: biz?.phone,
+                            invoiceNumber: sale.invoiceNumber,
+                          );
+                        },
+                        icon: const Icon(Icons.notifications_active_outlined),
+                        label: const Text('Send Reminder'),
+                      ),
                     if (sale.status != 'cancelled' && canCancel)
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(

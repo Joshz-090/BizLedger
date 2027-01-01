@@ -1,9 +1,10 @@
 """Phase 3 Financial Management Services: Accounts, Transfers, Income, Expenses, Debt Statements & Adjustments."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import json
 import uuid
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
@@ -14,6 +15,7 @@ from app.models.accounting import ChartOfAccount, JournalEntry, JournalEntryLine
 from app.models.business import AuditLog, Business
 from app.models.finance import (
     AccountTransfer,
+    CashClosing,
     ExpenseCategory,
     ExpensePayment,
     ExpenseRecord,
@@ -30,6 +32,9 @@ from app.schemas.finance import (
     AccountLedgerEntryResponse,
     AccountTransferCreateRequest,
     AccountTransferResponse,
+    CashClosingCreateRequest,
+    CashClosingPreviewResponse,
+    CashClosingResponse,
     DebtAgingBucket,
     DebtAgingReportResponse,
     ExpenseCategoryCreateRequest,
@@ -2119,4 +2124,437 @@ class FinanceService:
             total_other_income=_money(other_income),
             total_operating_expenses=_money(total_expenses),
             accounts=accounts,
+        )
+
+    @staticmethod
+    def _resolve_cash_closing_account(
+        db: Session,
+        business: Business,
+        financial_account_id: uuid.UUID | None,
+        *,
+        for_update: bool = False,
+    ) -> FinancialAccount:
+        if financial_account_id is not None:
+            stmt = select(FinancialAccount).where(
+                FinancialAccount.id == financial_account_id,
+                FinancialAccount.business_id == business.id,
+            )
+            if for_update:
+                stmt = stmt.with_for_update()
+            acc = db.scalar(stmt)
+            if acc is None:
+                raise NotFoundError("Financial account not found")
+            if not acc.is_active:
+                raise ValidationDomainError("Financial account is inactive")
+            return acc
+
+        has_any = db.scalar(
+            select(FinancialAccount.id)
+            .where(FinancialAccount.business_id == business.id)
+            .limit(1)
+        )
+        if has_any is None:
+            AccountingService.ensure_business_defaults(db, business)
+            if not for_update:
+                db.commit()
+        stmt = (
+            select(FinancialAccount)
+            .where(
+                FinancialAccount.business_id == business.id,
+                FinancialAccount.is_active.is_(True),
+            )
+            .order_by(
+                (FinancialAccount.account_type == "cash").desc(),
+                FinancialAccount.is_default.desc(),
+                FinancialAccount.created_at.asc(),
+            )
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        acc = db.scalars(stmt).first()
+        if acc is None:
+            raise NotFoundError("No active financial account found")
+        return acc
+
+    @staticmethod
+    def _day_cash_totals(
+        db: Session,
+        business: Business,
+        acc: FinancialAccount,
+        closing_date: date,
+    ) -> tuple[Decimal, Decimal, Decimal]:
+        try:
+            tz = ZoneInfo(business.timezone or "Africa/Addis_Ababa")
+        except Exception:
+            tz = ZoneInfo("UTC")
+
+        start_utc = datetime.combine(closing_date, time.min, tzinfo=tz).astimezone(
+            timezone.utc
+        )
+        end_utc = datetime.combine(
+            closing_date + timedelta(days=1), time.min, tzinfo=tz
+        ).astimezone(timezone.utc)
+
+        sale_in = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(SalePayment.amount), 0)).where(
+                    SalePayment.business_id == business.id,
+                    SalePayment.financial_account_id == acc.id,
+                    SalePayment.status == "posted",
+                    SalePayment.payment_date >= start_utc,
+                    SalePayment.payment_date < end_utc,
+                )
+            )
+            or 0
+        )
+        inc_in = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(IncomeRecord.amount), 0)).where(
+                    IncomeRecord.business_id == business.id,
+                    IncomeRecord.financial_account_id == acc.id,
+                    IncomeRecord.status == "posted",
+                    IncomeRecord.income_date >= start_utc,
+                    IncomeRecord.income_date < end_utc,
+                )
+            )
+            or 0
+        )
+        trf_in = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(AccountTransfer.amount), 0)).where(
+                    AccountTransfer.business_id == business.id,
+                    AccountTransfer.to_account_id == acc.id,
+                    AccountTransfer.status == "posted",
+                    AccountTransfer.transfer_date >= start_utc,
+                    AccountTransfer.transfer_date < end_utc,
+                )
+            )
+            or 0
+        )
+        adj_in = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(FinancialAdjustment.amount), 0)).where(
+                    FinancialAdjustment.business_id == business.id,
+                    FinancialAdjustment.financial_account_id == acc.id,
+                    FinancialAdjustment.adjustment_type == "account_reconciliation_in",
+                    FinancialAdjustment.adjustment_date >= start_utc,
+                    FinancialAdjustment.adjustment_date < end_utc,
+                )
+            )
+            or 0
+        )
+
+        pur_out = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(PurchasePayment.amount), 0)).where(
+                    PurchasePayment.business_id == business.id,
+                    PurchasePayment.financial_account_id == acc.id,
+                    PurchasePayment.status == "posted",
+                    PurchasePayment.payment_date >= start_utc,
+                    PurchasePayment.payment_date < end_utc,
+                )
+            )
+            or 0
+        )
+        exp_out = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(ExpensePayment.amount), 0)).where(
+                    ExpensePayment.business_id == business.id,
+                    ExpensePayment.financial_account_id == acc.id,
+                    ExpensePayment.status == "posted",
+                    ExpensePayment.payment_date >= start_utc,
+                    ExpensePayment.payment_date < end_utc,
+                )
+            )
+            or 0
+        )
+        trf_out = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(AccountTransfer.amount), 0)).where(
+                    AccountTransfer.business_id == business.id,
+                    AccountTransfer.from_account_id == acc.id,
+                    AccountTransfer.status == "posted",
+                    AccountTransfer.transfer_date >= start_utc,
+                    AccountTransfer.transfer_date < end_utc,
+                )
+            )
+            or 0
+        )
+        adj_out = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(FinancialAdjustment.amount), 0)).where(
+                    FinancialAdjustment.business_id == business.id,
+                    FinancialAdjustment.financial_account_id == acc.id,
+                    FinancialAdjustment.adjustment_type == "account_reconciliation_out",
+                    FinancialAdjustment.adjustment_date >= start_utc,
+                    FinancialAdjustment.adjustment_date < end_utc,
+                )
+            )
+            or 0
+        )
+
+        inflows = _money(sale_in + inc_in + trf_in + adj_in)
+        outflows = _money(pur_out + exp_out + trf_out + adj_out)
+        expected = _money(Decimal(acc.current_balance))
+        opening = _money(expected - inflows + outflows)
+        return opening, inflows, outflows
+
+    @staticmethod
+    def _to_cash_closing_response(
+        row: CashClosing, currency: str
+    ) -> CashClosingResponse:
+        return CashClosingResponse(
+            id=row.id,
+            business_id=row.business_id,
+            reference_number=row.reference_number,
+            financial_account_id=row.financial_account_id,
+            financial_account_name=(
+                row.financial_account.name if row.financial_account else None
+            ),
+            closing_date=row.closing_date,
+            opening_balance=Decimal(row.opening_balance),
+            cash_inflows_today=Decimal(row.cash_inflows_today),
+            cash_outflows_today=Decimal(row.cash_outflows_today),
+            expected_balance=Decimal(row.expected_balance),
+            counted_balance=Decimal(row.counted_balance),
+            variance_amount=Decimal(row.variance_amount),
+            currency=currency,
+            notes=row.notes,
+            status=row.status,
+            journal_entry_id=row.journal_entry_id,
+            closed_by_user_id=row.closed_by_user_id,
+            closed_by_name=(
+                row.closed_by.full_name or row.closed_by.email
+                if row.closed_by
+                else None
+            ),
+            closed_at=row.closed_at,
+            created_at=row.created_at,
+        )
+
+    @staticmethod
+    def preview_cash_closing(
+        db: Session,
+        business: Business,
+        *,
+        financial_account_id: uuid.UUID | None = None,
+        closing_date: date | None = None,
+    ) -> CashClosingPreviewResponse:
+        try:
+            tz = ZoneInfo(business.timezone or "Africa/Addis_Ababa")
+        except Exception:
+            tz = ZoneInfo("UTC")
+
+        target_date = closing_date or utc_now().astimezone(tz).date()
+        acc = FinanceService._resolve_cash_closing_account(
+            db, business, financial_account_id
+        )
+        opening, inflows, outflows = FinanceService._day_cash_totals(
+            db, business, acc, target_date
+        )
+        latest = db.scalar(
+            select(CashClosing)
+            .where(
+                CashClosing.business_id == business.id,
+                CashClosing.financial_account_id == acc.id,
+                CashClosing.closing_date == target_date,
+            )
+            .order_by(CashClosing.closed_at.desc())
+            .limit(1)
+        )
+        return CashClosingPreviewResponse(
+            business_id=business.id,
+            financial_account_id=acc.id,
+            financial_account_name=acc.name,
+            account_type=acc.account_type,
+            currency=acc.currency or business.default_currency,
+            closing_date=target_date,
+            opening_balance=opening,
+            cash_inflows_today=inflows,
+            cash_outflows_today=outflows,
+            expected_balance=_money(Decimal(acc.current_balance)),
+            already_closed_today=latest is not None,
+            last_closing_at=latest.closed_at if latest else None,
+        )
+
+    @staticmethod
+    def list_cash_closings(
+        db: Session,
+        business: Business,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[CashClosingResponse], int]:
+        total = int(
+            db.scalar(
+                select(func.count(CashClosing.id)).where(
+                    CashClosing.business_id == business.id
+                )
+            )
+            or 0
+        )
+        rows = list(
+            db.scalars(
+                select(CashClosing)
+                .options(
+                    joinedload(CashClosing.financial_account),
+                    joinedload(CashClosing.closed_by),
+                )
+                .where(CashClosing.business_id == business.id)
+                .order_by(CashClosing.closing_date.desc(), CashClosing.closed_at.desc())
+                .limit(limit)
+                .offset(offset)
+            ).all()
+        )
+        return [
+            FinanceService._to_cash_closing_response(r, business.default_currency)
+            for r in rows
+        ], total
+
+    @staticmethod
+    def create_cash_closing(
+        db: Session,
+        *,
+        business: Business,
+        actor_user: User,
+        payload: CashClosingCreateRequest,
+    ) -> CashClosingResponse:
+        if payload.idempotency_key:
+            existing = db.scalar(
+                select(CashClosing)
+                .options(
+                    joinedload(CashClosing.financial_account),
+                    joinedload(CashClosing.closed_by),
+                )
+                .where(
+                    CashClosing.business_id == business.id,
+                    CashClosing.idempotency_key == payload.idempotency_key,
+                )
+            )
+            if existing is not None:
+                return FinanceService._to_cash_closing_response(
+                    existing, business.default_currency
+                )
+
+        try:
+            tz = ZoneInfo(business.timezone or "Africa/Addis_Ababa")
+        except Exception:
+            tz = ZoneInfo("UTC")
+
+        target_date = payload.closing_date or utc_now().astimezone(tz).date()
+        acc = FinanceService._resolve_cash_closing_account(
+            db, business, payload.financial_account_id, for_update=True
+        )
+        opening, inflows, outflows = FinanceService._day_cash_totals(
+            db, business, acc, target_date
+        )
+        expected = _money(Decimal(acc.current_balance))
+        counted = _money(payload.counted_balance)
+        variance = _money(counted - expected)
+        ref_num = _next_seq_ref(
+            db, CashClosing, CashClosing.reference_number, business.id, "CLS"
+        )
+        now_utc = utc_now()
+
+        journal_entry_id: uuid.UUID | None = None
+        if variance != Decimal("0.00"):
+            AccountingService.adjust_account_balance(db, acc, variance)
+            abs_var = abs(variance)
+            if variance > Decimal("0.00"):
+                lines = [
+                    JournalLineSpec(
+                        account_id=acc.coa_account_id,
+                        debit_amount=abs_var,
+                        description=f"Cash overage at closing ({acc.name})",
+                    ),
+                    JournalLineSpec(
+                        account_code="4100",
+                        credit_amount=abs_var,
+                        description=f"Cash overage at closing {ref_num}",
+                    ),
+                ]
+            else:
+                lines = [
+                    JournalLineSpec(
+                        account_code="6090",
+                        debit_amount=abs_var,
+                        description=f"Cash shortage at closing {ref_num}",
+                    ),
+                    JournalLineSpec(
+                        account_id=acc.coa_account_id,
+                        credit_amount=abs_var,
+                        description=f"Cash shortage at closing ({acc.name})",
+                    ),
+                ]
+
+            je = AccountingService.post_system_journal(
+                db,
+                business=business,
+                actor_user=actor_user,
+                entry_date=now_utc,
+                description=f"End-of-day cash closing {ref_num} ({acc.name})",
+                lines=lines,
+                source_type="cash_closing",
+                source_event="cash_closing_variance",
+            )
+            journal_entry_id = je.id
+
+        closing = CashClosing(
+            business_id=business.id,
+            reference_number=ref_num,
+            financial_account_id=acc.id,
+            closing_date=target_date,
+            opening_balance=opening,
+            cash_inflows_today=inflows,
+            cash_outflows_today=outflows,
+            expected_balance=expected,
+            counted_balance=counted,
+            variance_amount=variance,
+            notes=payload.notes,
+            status="completed",
+            idempotency_key=payload.idempotency_key,
+            journal_entry_id=journal_entry_id,
+            closed_by_user_id=actor_user.id,
+            closed_at=now_utc,
+        )
+        db.add(closing)
+        db.flush()
+
+        if journal_entry_id is not None:
+            je_row = db.scalar(
+                select(JournalEntry).where(JournalEntry.id == journal_entry_id)
+            )
+            if je_row is not None:
+                je_row.source_id = closing.id
+
+        db.add(
+            AuditLog(
+                business_id=business.id,
+                actor_user_id=actor_user.id,
+                action="finance.cash_closing_completed",
+                target_type="cash_closing",
+                target_id=closing.id,
+                details_json=json.dumps(
+                    {
+                        "ref": ref_num,
+                        "account": acc.name,
+                        "expected": str(expected),
+                        "counted": str(counted),
+                        "variance": str(variance),
+                    }
+                ),
+            )
+        )
+        db.commit()
+        reloaded = db.scalar(
+            select(CashClosing)
+            .options(
+                joinedload(CashClosing.financial_account),
+                joinedload(CashClosing.closed_by),
+            )
+            .where(CashClosing.id == closing.id)
+        )
+        assert reloaded is not None
+        return FinanceService._to_cash_closing_response(
+            reloaded, business.default_currency
         )

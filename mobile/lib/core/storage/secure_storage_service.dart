@@ -13,6 +13,7 @@ class SecureStorageService {
   static const _keyActiveBusinessId = 'bizledger_active_business_id';
   static const _keyThemeMode = 'bizledger_theme_mode';
   static const _keyLanguageCode = 'bizledger_language_code';
+  static const _keyEthiopianCalendar = 'bizledger_ethiopian_calendar';
 
   Future<void> saveAccessToken(String? token) async {
     if (token == null || token.isEmpty) {
@@ -53,6 +54,18 @@ class SecureStorageService {
   }
 
   Future<String?> readLanguageCode() => _storage.read(key: _keyLanguageCode);
+
+  Future<void> saveEthiopianCalendar(bool enabled) async {
+    await _storage.write(
+      key: _keyEthiopianCalendar,
+      value: enabled ? 'true' : 'false',
+    );
+  }
+
+  Future<bool> readEthiopianCalendar() async {
+    final raw = await _storage.read(key: _keyEthiopianCalendar);
+    return raw == 'true';
+  }
 
   Future<void> clearAuthSession() async {
     await _storage.delete(key: _keyAccessToken);

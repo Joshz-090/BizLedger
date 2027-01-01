@@ -1,6 +1,6 @@
 """Financial management endpoints: Accounts, Transfers, Income, Expenses, Debt Statements & Adjustments."""
 
-from datetime import datetime
+from datetime import date, datetime
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status
@@ -15,6 +15,9 @@ from app.schemas.finance import (
     AccountLedgerEntryResponse,
     AccountTransferCreateRequest,
     AccountTransferResponse,
+    CashClosingCreateRequest,
+    CashClosingPreviewResponse,
+    CashClosingResponse,
     DebtAgingReportResponse,
     ExpenseCategoryCreateRequest,
     ExpenseCategoryResponse,
@@ -431,3 +434,61 @@ def create_financial_adjustment(
         db, business=context.business, actor_user=current_user, payload=payload
     )
     return ApiResponse(data=adj, message="Financial adjustment recorded")
+
+
+# --- End-of-Day Cash Register Reconciliation ---
+
+
+@router.get(
+    "/cash-closings/preview",
+    response_model=ApiResponse[CashClosingPreviewResponse],
+)
+def preview_cash_closing(
+    financial_account_id: uuid.UUID | None = Query(default=None),
+    closing_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    context: BusinessContext = Depends(require_permission("finance:read")),
+) -> ApiResponse[CashClosingPreviewResponse]:
+    return ApiResponse(
+        data=FinanceService.preview_cash_closing(
+            db,
+            context.business,
+            financial_account_id=financial_account_id,
+            closing_date=closing_date,
+        )
+    )
+
+
+@router.get(
+    "/cash-closings",
+    response_model=PaginatedResponse[CashClosingResponse],
+)
+def list_cash_closings(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    context: BusinessContext = Depends(require_permission("finance:read")),
+) -> PaginatedResponse[CashClosingResponse]:
+    items, total = FinanceService.list_cash_closings(
+        db, context.business, limit=limit, offset=offset
+    )
+    return PaginatedResponse(
+        data=items, meta=PaginatedMeta(total=total, limit=limit, offset=offset)
+    )
+
+
+@router.post(
+    "/cash-closings",
+    response_model=ApiResponse[CashClosingResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_cash_closing(
+    payload: CashClosingCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    context: BusinessContext = Depends(require_permission("finance:manage")),
+) -> ApiResponse[CashClosingResponse]:
+    closing = FinanceService.create_cash_closing(
+        db, business=context.business, actor_user=current_user, payload=payload
+    )
+    return ApiResponse(data=closing, message="Cash closing completed")

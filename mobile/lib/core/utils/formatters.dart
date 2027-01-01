@@ -1,10 +1,16 @@
 import 'package:decimal/decimal.dart';
 import 'package:intl/intl.dart';
 
+import 'package:bizledger/core/utils/ethiopian_calendar.dart';
+
 /// Deterministic formatting for monetary amounts, quantities, and timestamps.
 class Formatters {
+  static bool useEthiopianCalendar = false;
+  static bool useAmharicCalendar = false;
+
   static final DateFormat _dateTimeFmt = DateFormat('MMM d, y • HH:mm');
   static final DateFormat _dateFmt = DateFormat('MMM d, y');
+  static final DateFormat _timeOnlyFmt = DateFormat('HH:mm');
   static final NumberFormat _decimalTwoFmt = NumberFormat('#,##0.00');
 
   /// Format an exact Decimal monetary value without floating-point arithmetic.
@@ -69,9 +75,26 @@ class Formatters {
     };
   }
 
-  static String dateTime(DateTime dt) => _dateTimeFmt.format(dt.toLocal());
+  static String dateTime(DateTime dt) {
+    if (useEthiopianCalendar) {
+      final ec = EthiopianDate.fromGregorian(dt);
+      return '${ec.format(amharic: useAmharicCalendar)} • ${_timeOnlyFmt.format(dt.toLocal())}';
+    }
+    return _dateTimeFmt.format(dt.toLocal());
+  }
 
-  static String dateOnly(DateTime dt) => _dateFmt.format(dt.toLocal());
+  static String dateOnly(DateTime dt) {
+    if (useEthiopianCalendar) {
+      return EthiopianDate.fromGregorian(dt).format(amharic: useAmharicCalendar);
+    }
+    return _dateFmt.format(dt.toLocal());
+  }
+
+  static String dateDual(DateTime dt, {bool amharic = false}) {
+    final g = _dateFmt.format(dt.toLocal());
+    final ec = EthiopianDate.fromGregorian(dt).format(amharic: amharic);
+    return '$g ($ec)';
+  }
 
   static String formatTwoDecimals(Decimal value) {
     final parsed = double.tryParse(value.toStringAsFixed(2));

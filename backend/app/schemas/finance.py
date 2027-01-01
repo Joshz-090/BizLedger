@@ -1,6 +1,6 @@
 """Pydantic schemas for Financial Accounts, Transfers, Income, Expenses, Debt & Adjustments."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 import uuid
@@ -378,3 +378,56 @@ class FinanceSummaryResponse(BaseModel):
     total_other_income: Decimal
     total_operating_expenses: Decimal
     accounts: list[FinancialAccountResponse]
+
+
+class CashClosingPreviewResponse(BaseModel):
+    business_id: uuid.UUID
+    financial_account_id: uuid.UUID
+    financial_account_name: str
+    account_type: str
+    currency: str
+    closing_date: date
+    opening_balance: Decimal
+    cash_inflows_today: Decimal
+    cash_outflows_today: Decimal
+    expected_balance: Decimal
+    already_closed_today: bool = False
+    last_closing_at: datetime | None = None
+
+
+class CashClosingCreateRequest(BaseModel):
+    financial_account_id: uuid.UUID | None = None
+    closing_date: date | None = None
+    counted_balance: Decimal = Field(ge=Decimal("0"))
+    notes: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=100)
+
+    @field_validator("notes", "idempotency_key")
+    @classmethod
+    def clean_opt(cls, value: str | None) -> str | None:
+        return _clean_optional(value)
+
+
+class CashClosingResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    business_id: uuid.UUID
+    reference_number: str
+    financial_account_id: uuid.UUID
+    financial_account_name: str | None = None
+    closing_date: date
+    opening_balance: Decimal
+    cash_inflows_today: Decimal
+    cash_outflows_today: Decimal
+    expected_balance: Decimal
+    counted_balance: Decimal
+    variance_amount: Decimal
+    currency: str = "ETB"
+    notes: str | None
+    status: str
+    journal_entry_id: uuid.UUID | None
+    closed_by_user_id: uuid.UUID
+    closed_by_name: str | None = None
+    closed_at: datetime
+    created_at: datetime

@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/debt_reminder_sheet.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
+import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/finance/domain/finance_model.dart';
 import 'package:bizledger/features/finance/presentation/finance_controller.dart';
 
@@ -126,20 +128,47 @@ class _AgingTab extends ConsumerWidget {
                       subtitle: Text(
                         '${p.phone ?? 'No phone'} • Current: ${Formatters.money(p.buckets.current, currency: report.currency)}',
                       ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            Formatters.money(
-                              p.buckets.total,
-                              currency: report.currency,
+                          if (isReceivables && p.buckets.total > Decimal.zero)
+                            IconButton(
+                              tooltip: 'Send Payment Reminder',
+                              icon: const Icon(
+                                Icons.notifications_active_outlined,
+                                size: 20,
+                              ),
+                              onPressed: () {
+                                final biz = ref.read(activeBusinessProvider);
+                                showDebtReminderSheet(
+                                  context,
+                                  customerName: p.partnerName,
+                                  customerPhone: p.phone,
+                                  amountOwed: p.buckets.total,
+                                  currency: report.currency,
+                                  businessName: biz?.name ?? 'BizLedger',
+                                  businessPhone: biz?.phone,
+                                );
+                              },
                             ),
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          const Text(
-                            'View Statement',
-                            style: TextStyle(fontSize: 11),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                Formatters.money(
+                                  p.buckets.total,
+                                  currency: report.currency,
+                                ),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const Text(
+                                'View Statement',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ],
                           ),
                         ],
                       ),

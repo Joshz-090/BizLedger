@@ -791,6 +791,7 @@ class FakeCustomerRepository implements CustomerRepository {
       email: input.email,
       address: input.address,
       customerType: input.customerType,
+      creditLimit: input.creditLimit,
       notes: input.notes,
       isActive: true,
       outstandingBalance: Decimal.zero,
@@ -1573,6 +1574,66 @@ class FakeFinanceRepository implements FinanceRepository {
     String status,
   ) async =>
       createPeriod(businessId, {});
+
+  final List<CashClosingModel> cashClosings = [];
+
+  @override
+  Future<CashClosingPreviewModel> previewCashClosing(
+    String businessId, {
+    String? financialAccountId,
+  }) async {
+    return CashClosingPreviewModel(
+      businessId: businessId,
+      financialAccountId: financialAccountId ?? 'acc-cash',
+      financialAccountName: 'Cash Drawer',
+      accountType: 'cash',
+      currency: 'ETB',
+      closingDate: DateTime.utc(2027, 1, 1),
+      openingBalance: Decimal.parse('1000.00'),
+      cashInflowsToday: Decimal.parse('500.00'),
+      cashOutflowsToday: Decimal.parse('200.00'),
+      expectedBalance: Decimal.parse('1300.00'),
+      alreadyClosedToday: cashClosings.isNotEmpty,
+      lastClosingAt:
+          cashClosings.isNotEmpty ? cashClosings.first.closedAt : null,
+    );
+  }
+
+  @override
+  Future<List<CashClosingModel>> listCashClosings(String businessId) async =>
+      List.unmodifiable(cashClosings);
+
+  @override
+  Future<CashClosingModel> createCashClosing(
+    String businessId,
+    Map<String, dynamic> body,
+  ) async {
+    final counted =
+        Decimal.tryParse('${body['counted_balance'] ?? 0}') ?? Decimal.zero;
+    final expected = Decimal.parse('1300.00');
+    final closing = CashClosingModel(
+      id: 'cls-${cashClosings.length + 1}',
+      businessId: businessId,
+      referenceNumber: 'CLS-${cashClosings.length + 1}',
+      financialAccountId:
+          (body['financial_account_id'] as String?) ?? 'acc-cash',
+      financialAccountName: 'Cash Drawer',
+      closingDate: DateTime.utc(2027, 1, 1),
+      openingBalance: Decimal.parse('1000.00'),
+      cashInflowsToday: Decimal.parse('500.00'),
+      cashOutflowsToday: Decimal.parse('200.00'),
+      expectedBalance: expected,
+      countedBalance: counted,
+      varianceAmount: counted - expected,
+      currency: 'ETB',
+      notes: body['notes'] as String?,
+      status: 'completed',
+      closedByName: 'Abebe Bikila',
+      closedAt: DateTime.utc(2027, 1, 1, 18, 0),
+    );
+    cashClosings.insert(0, closing);
+    return closing;
+  }
 }
 
 class FakeAnalyticsRepository implements AnalyticsRepository {

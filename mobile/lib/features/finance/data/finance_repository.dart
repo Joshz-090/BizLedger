@@ -86,6 +86,15 @@ abstract class FinanceRepository {
     String periodId,
     String status,
   );
+  Future<CashClosingPreviewModel> previewCashClosing(
+    String businessId, {
+    String? financialAccountId,
+  });
+  Future<List<CashClosingModel>> listCashClosings(String businessId);
+  Future<CashClosingModel> createCashClosing(
+    String businessId,
+    Map<String, dynamic> body,
+  );
 }
 
 class RemoteFinanceRepository implements FinanceRepository {
@@ -429,6 +438,44 @@ class RemoteFinanceRepository implements FinanceRepository {
       data: {'status': status},
     ) as Map<String, dynamic>;
     return FinancialPeriodModel.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<CashClosingPreviewModel> previewCashClosing(
+    String businessId, {
+    String? financialAccountId,
+  }) async {
+    final json = await _api.get(
+      '/businesses/$businessId/finance/cash-closings/preview',
+      queryParameters: {
+        'financial_account_id': ?financialAccountId,
+      },
+    ) as Map<String, dynamic>;
+    return CashClosingPreviewModel.fromJson(
+      json['data'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<List<CashClosingModel>> listCashClosings(String businessId) async {
+    final json = await _api.get('/businesses/$businessId/finance/cash-closings')
+        as Map<String, dynamic>;
+    final list = json['data'] as List<dynamic>;
+    return list
+        .map((e) => CashClosingModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<CashClosingModel> createCashClosing(
+    String businessId,
+    Map<String, dynamic> body,
+  ) async {
+    final json = await _api.post(
+      '/businesses/$businessId/finance/cash-closings',
+      data: body,
+    ) as Map<String, dynamic>;
+    return CashClosingModel.fromJson(json['data'] as Map<String, dynamic>);
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/services/pdf_export_service.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -415,6 +416,24 @@ class _PurchaseDetailScreenState extends ConsumerState<PurchaseDetailScreen> {
                         icon: const Icon(Icons.payments_outlined),
                         label: const Text('Record Payment'),
                       ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () async {
+                        final biz = ref.read(activeBusinessProvider);
+                        final bytes = await PdfExportService.buildPurchasePdf(
+                          purchase: purchase,
+                          business: biz,
+                        );
+                        await PdfExportService.sharePdf(
+                          bytes,
+                          'Purchase_${purchase.referenceNumber}.pdf',
+                        );
+                      },
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('Share PDF'),
+                    ),
                     if (purchase.status != 'cancelled' && canCancel)
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(

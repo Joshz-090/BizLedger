@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +25,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
   final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  final _creditLimitCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
   String _customerType = 'individual';
@@ -37,6 +39,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     _addressCtrl.dispose();
+    _creditLimitCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
@@ -47,6 +50,8 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     _phoneCtrl.text = c.phone ?? '';
     _emailCtrl.text = c.email ?? '';
     _addressCtrl.text = c.address ?? '';
+    _creditLimitCtrl.text =
+        c.creditLimit != null ? c.creditLimit!.toStringAsFixed(2) : '';
     _notesCtrl.text = c.notes ?? '';
     _customerType = c.customerType;
     _isActive = c.isActive;
@@ -55,6 +60,9 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    final rawLimit = _creditLimitCtrl.text.trim();
+    final parsedLimit =
+        rawLimit.isEmpty ? null : Decimal.tryParse(rawLimit);
     setState(() => _isSubmitting = true);
     try {
       if (widget.isEditing) {
@@ -66,6 +74,8 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                 email: _emailCtrl.text,
                 address: _addressCtrl.text,
                 customerType: _customerType,
+                creditLimit: parsedLimit,
+                clearCreditLimit: rawLimit.isEmpty,
                 notes: _notesCtrl.text,
                 isActive: _isActive,
               ),
@@ -78,6 +88,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                 email: _emailCtrl.text,
                 address: _addressCtrl.text,
                 customerType: _customerType,
+                creditLimit: parsedLimit,
                 notes: _notesCtrl.text,
               ),
             );
@@ -193,6 +204,26 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
               maxLines: 2,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _creditLimitCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Credit Limit (Optional)',
+                hintText: 'Leave blank for no credit limit',
+                prefixIcon: Icon(Icons.credit_score_outlined),
+              ),
+              validator: (v) {
+                final t = v?.trim() ?? '';
+                if (t.isEmpty) return null;
+                final parsed = Decimal.tryParse(t);
+                if (parsed == null || parsed < Decimal.zero) {
+                  return 'Enter a valid non-negative amount';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 14),
             TextFormField(

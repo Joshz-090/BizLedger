@@ -92,12 +92,17 @@ def test_security_headers_rate_limiting_and_metrics(
     assert r.headers.get("X-Frame-Options") == "DENY"
     assert r.headers.get("Cache-Control") == "no-store"
 
+    # Interactive API docs disabled in production environment
+    assert client.get("/docs").status_code == 404
+    assert client.get("/redoc").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
     # Authenticated operational metrics endpoint reports counters safely without secrets
     metrics = client.get("/api/v1/health/metrics", headers=headers)
     assert metrics.status_code == 200
     assert metrics.json()["data"]["requests_total"] >= 1
 
-    # Global rate limiter enforces limit (health probe exempted)
+    # Global rate limiter enforces limit per forwarded IP (health probe exempted)
     reset_api_rate_limits()
     tight_settings = Settings(
         app_env="test",
@@ -110,11 +115,14 @@ def test_security_headers_rate_limiting_and_metrics(
     tight_app.dependency_overrides[get_db] = client.app.dependency_overrides[get_db]
     with TestClient(tight_app) as tc:
         assert tc.get("/health").status_code == 200
-        tc.get("/api/v1/auth/me", headers=headers)
-        tc.get("/api/v1/auth/me", headers=headers)
-        blocked = tc.get("/api/v1/auth/me", headers=headers)
+        ip_a = {**headers, "X-Forwarded-For": "198.51.100.10"}
+        ip_b = {**headers, "X-Forwarded-For": "198.51.100.20"}
+        tc.get("/api/v1/auth/me", headers=ip_a)
+        tc.get("/api/v1/auth/me", headers=ip_a)
+        blocked = tc.get("/api/v1/auth/me", headers=ip_a)
         assert blocked.status_code == 429
         assert blocked.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
+        assert tc.get("/api/v1/auth/me", headers=ip_b).status_code == 200
 
 
 def test_notifications_dedup_preferences_backup_restore_and_end_to_end_workflow(

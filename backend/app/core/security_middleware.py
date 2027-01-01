@@ -63,6 +63,16 @@ def apply_security_headers(response, *, path: str) -> None:
         response.headers.setdefault("Cache-Control", "no-store")
 
 
+def _resolve_client_ip(request: Request) -> str:
+    """Resolve client IP respecting reverse-proxy X-Forwarded-For headers."""
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else "unknown"
+
+
 async def enforce_security_middleware(
     request: Request,
     call_next,
@@ -73,7 +83,7 @@ async def enforce_security_middleware(
 ):
     path = request.url.path
     if not path.endswith("/health") and not path.endswith("/health/db"):
-        client_host = request.client.host if request.client else "unknown"
+        client_host = _resolve_client_ip(request)
         retry_after = check_global_rate_limit(
             client_host, limit_per_minute=limit_per_minute
         )

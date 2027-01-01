@@ -34,20 +34,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
     configure_logging(level=cfg.log_level, log_format=cfg.log_format)
 
+    is_production = cfg.app_env.strip().lower() == "production"
     app = FastAPI(
         title=cfg.app_name,
         version="0.1.0",
-        debug=cfg.app_debug,
+        debug=cfg.app_debug and not is_production,
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
         lifespan=lifespan,
     )
     if settings is not None:
         app.dependency_overrides[get_settings] = lambda: cfg
 
     if cfg.cors_origins:
+        allow_creds = "*" not in cfg.cors_origins
         app.add_middleware(
             CORSMiddleware,
             allow_origins=cfg.cors_origins,
-            allow_credentials=True,
+            allow_credentials=allow_creds,
             allow_methods=["*"],
             allow_headers=["*"],
         )

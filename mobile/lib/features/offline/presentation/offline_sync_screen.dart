@@ -270,125 +270,12 @@ class OfflineSyncScreen extends ConsumerWidget {
     List<CustomerModel> customers,
     String currency,
   ) async {
-    var selectedProduct = products.first;
-    CustomerModel? selectedCustomer;
-    final qtyCtrl = TextEditingController(text: '1');
-    final notesCtrl = TextEditingController();
-    var saveAsDraft = false;
-
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('Record Offline Sale'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<ProductModel>(
-                  initialValue: selectedProduct,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Cached Product'),
-                  items: products
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(
-                            '${p.name} (${Formatters.money(p.sellingPrice, currency: currency)} • Est. Stock ${Formatters.decimalPlain(p.currentStock)})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-                  onChanged: (v) {
-                    if (v != null) setState(() => selectedProduct = v);
-                  },
-                ),
-                if (customers.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<CustomerModel?>(
-                    initialValue: selectedCustomer,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Customer (Optional)',
-                    ),
-                    items: [
-                      const DropdownMenuItem<CustomerModel?>(
-                        value: null,
-                        child: Text('Walk-in Customer'),
-                      ),
-                      ...customers.map(
-                        (c) => DropdownMenuItem<CustomerModel?>(
-                          value: c,
-                          child: Text(c.name, overflow: TextOverflow.ellipsis),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => selectedCustomer = v),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: qtyCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(labelText: 'Quantity'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: notesCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Offline Notes (Optional)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Save as Local Draft (do not auto-queue)'),
-                  value: saveAsDraft,
-                  onChanged: (v) => setState(() => saveAsDraft = v ?? false),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
-              onPressed: () async {
-                final qty = Decimal.tryParse(qtyCtrl.text.trim());
-                if (qty == null || qty <= Decimal.zero) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Enter a positive valid quantity.'),
-                    ),
-                  );
-                  return;
-                }
-                await ref
-                    .read(offlineSyncControllerProvider.notifier)
-                    .createOfflineSaleOperation(
-                      lines: [
-                        OfflineLineDraft(
-                          product: selectedProduct,
-                          quantity: qty,
-                        ),
-                      ],
-                      customerId: selectedCustomer?.id,
-                      customerName: selectedCustomer?.name,
-                      notes: notesCtrl.text,
-                      saveAsDraft: saveAsDraft,
-                    );
-                if (ctx.mounted) Navigator.of(ctx).pop();
-              },
-              child: Text(saveAsDraft ? 'Save Draft' : 'Queue Sale'),
-            ),
-          ],
-        ),
+      builder: (_) => _OfflineSaleDialog(
+        products: products,
+        customers: customers,
+        currency: currency,
       ),
     );
   }
@@ -773,5 +660,193 @@ class _OperationCard extends ConsumerWidget {
       OfflineSyncStatus.failed => 'RETRYABLE ERROR',
       OfflineSyncStatus.conflict => 'CONFLICT',
     };
+  }
+}
+
+class _OfflineSaleDialog extends ConsumerStatefulWidget {
+  const _OfflineSaleDialog({
+    required this.products,
+    required this.customers,
+    required this.currency,
+  });
+
+  final List<ProductModel> products;
+  final List<CustomerModel> customers;
+  final String currency;
+
+  @override
+  ConsumerState<_OfflineSaleDialog> createState() => _OfflineSaleDialogState();
+}
+
+class _OfflineSaleDialogState extends ConsumerState<_OfflineSaleDialog> {
+  late ProductModel _selectedProduct;
+  CustomerModel? _selectedCustomer;
+  final _qtyCtrl = TextEditingController(text: '1');
+  final _notesCtrl = TextEditingController();
+  bool _saveAsDraft = false;
+  bool _saving = false;
+  String? _dialogError;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedProduct = widget.products.first;
+  }
+
+  @override
+  void dispose() {
+    _qtyCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final qty = Decimal.tryParse(_qtyCtrl.text.trim());
+    if (qty == null || qty <= Decimal.zero) {
+      setState(() => _dialogError = 'Enter a positive valid quantity.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _dialogError = null;
+    });
+    try {
+      await ref
+          .read(offlineSyncControllerProvider.notifier)
+          .createOfflineSaleOperation(
+            lines: [
+              OfflineLineDraft(
+                product: _selectedProduct,
+                quantity: qty,
+              ),
+            ],
+            customerId: _selectedCustomer?.id,
+            customerName: _selectedCustomer?.name,
+            notes: _notesCtrl.text,
+            saveAsDraft: _saveAsDraft,
+          );
+      if (mounted) Navigator.of(context).pop();
+    } catch (exc) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _dialogError = exc.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Record Offline Sale'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<ProductModel>(
+              initialValue: _selectedProduct,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Cached Product'),
+              items: widget.products
+                  .map(
+                    (p) => DropdownMenuItem(
+                      value: p,
+                      child: Text(
+                        '${p.name} (${Formatters.money(p.sellingPrice, currency: widget.currency)} • Est. Stock ${Formatters.decimalPlain(p.currentStock)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(growable: false),
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _selectedProduct = v);
+                    },
+            ),
+            if (widget.customers.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<CustomerModel?>(
+                initialValue: _selectedCustomer,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Customer (Optional)',
+                ),
+                items: [
+                  const DropdownMenuItem<CustomerModel?>(
+                    value: null,
+                    child: Text('Guest (Walk-in Customer)'),
+                  ),
+                  ...widget.customers.map(
+                    (c) => DropdownMenuItem<CustomerModel?>(
+                      value: c,
+                      child: Text(c.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (v) => setState(() => _selectedCustomer = v),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _qtyCtrl,
+              enabled: !_saving,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(labelText: 'Quantity'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _notesCtrl,
+              enabled: !_saving,
+              decoration: const InputDecoration(
+                labelText: 'Offline Notes (Optional)',
+              ),
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Save as Local Draft (do not auto-queue)'),
+              value: _saveAsDraft,
+              onChanged: _saving
+                  ? null
+                  : (v) => setState(() => _saveAsDraft = v ?? false),
+            ),
+            if (_dialogError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _dialogError!,
+                style: const TextStyle(
+                  color: AppTheme.errorRed,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+          onPressed: _saving ? null : _submit,
+          child: Text(
+            _saving
+                ? 'Saving...'
+                : (_saveAsDraft ? 'Save Draft' : 'Queue Sale'),
+          ),
+        ),
+      ],
+    );
   }
 }

@@ -126,9 +126,7 @@ class _AlertsTab extends ConsumerWidget {
                     await ref.read(notificationActionsProvider).scanAlerts();
                   } catch (exc) {
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('$exc')),
-                    );
+                    showAppSnackBar(context, exc.toString(), isError: true);
                   }
                 },
                 icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -154,8 +152,14 @@ class _AlertsTab extends ConsumerWidget {
                   subtitle:
                       'Low stock, overdue customer receivables, overdue payables, and sync errors appear here.',
                   actionLabel: 'Scan Business Alerts',
-                  onAction: () =>
-                      ref.read(notificationActionsProvider).scanAlerts(),
+                  onAction: () async {
+                    try {
+                      await ref.read(notificationActionsProvider).scanAlerts();
+                    } catch (exc) {
+                      if (!context.mounted) return;
+                      showAppSnackBar(context, exc.toString(), isError: true);
+                    }
+                  },
                 );
               }
               return RefreshIndicator(

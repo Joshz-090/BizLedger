@@ -109,6 +109,13 @@ def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path, monkeypatch) -> None:
     assert "cogs_amount" in {c["name"] for c in inspector.get_columns("sale_items")}
     assert "financial_account_id" in {c["name"] for c in inspector.get_columns("sale_payments")}
 
+    # Verify every Alembic revision ID fits PostgreSQL alembic_version VARCHAR(32)
+    from alembic.script import ScriptDirectory
+
+    script_dir = ScriptDirectory.from_config(alembic_cfg)
+    for rev in script_dir.walk_revisions():
+        assert len(rev.revision) <= 32, f"Revision ID exceeds 32 chars: {rev.revision}"
+
     # Verify downgrade to 0001 and re-upgrade to head both work cleanly
     command.downgrade(alembic_cfg, "0001_initial_schema")
     command.upgrade(alembic_cfg, "head")

@@ -5,23 +5,27 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
-import 'package:bizledger/core/errors/app_exception.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/sales/domain/sale_model.dart';
 import 'package:bizledger/features/sales/presentation/sale_controller.dart';
 
-class SaleDetailScreen extends ConsumerWidget {
+class SaleDetailScreen extends ConsumerStatefulWidget {
   const SaleDetailScreen({super.key, required this.saleId});
 
   final String saleId;
 
-  Future<void> _recordPayment(
-    BuildContext context,
-    WidgetRef ref,
-    SaleModel sale,
-  ) async {
+  @override
+  ConsumerState<SaleDetailScreen> createState() => _SaleDetailScreenState();
+}
+
+class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> {
+  bool _busyAction = false;
+
+  Future<void> _recordPayment(SaleModel sale) async {
+    if (_busyAction) return;
     final amountCtrl = TextEditingController(
       text: sale.outstandingAmount.toStringAsFixed(2),
     );
@@ -29,6 +33,7 @@ class SaleDetailScreen extends ConsumerWidget {
     final notesCtrl = TextEditingController();
     var method = 'cash';
     final idempKey = const Uuid().v4();
+    String? modalError;
 
     final submitted = await showModalBottomSheet<bool>(
       context: context,
@@ -100,9 +105,36 @@ class SaleDetailScreen extends ConsumerWidget {
                     labelText: 'Notes (Optional)',
                   ),
                 ),
+                if (modalError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    modalError!,
+                    style: const TextStyle(
+                      color: AppTheme.errorRed,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
+                  onPressed: () {
+                    final parsed = Decimal.tryParse(amountCtrl.text.trim());
+                    if (parsed == null || parsed <= Decimal.zero) {
+                      setModalState(
+                        () => modalError = 'Enter a payment amount greater than 0.',
+                      );
+                      return;
+                    }
+                    if (parsed > sale.outstandingAmount) {
+                      setModalState(
+                        () => modalError =
+                            'Payment amount cannot exceed outstanding balance.',
+                      );
+                      return;
+                    }
+                    Navigator.pop(ctx, true);
+                  },
                   child: const Text('Save Payment'),
                 ),
               ],
@@ -112,8 +144,9 @@ class SaleDetailScreen extends ConsumerWidget {
       ),
     );
 
-    if (submitted == true) {
+    if (submitted == true && mounted) {
       final amt = Decimal.tryParse(amountCtrl.text.trim()) ?? Decimal.zero;
+      setState(() => _busyAction = true);
       try {
         await ref.read(salesProvider.notifier).recordPayment(
               sale.id,
@@ -126,112 +159,117 @@ class SaleDetailScreen extends ConsumerWidget {
               ),
               customerId: sale.customerId,
             );
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Payment recorded')),
-          );
+        if (mounted) {
+          showAppSnackBar(context, 'Payment recorded');
         }
-      } on AppException catch (exc) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(exc.message)),
-          );
+      } catch (exc) {
+        if (mounted) {
+          showAppSnackBar(context, exc.toString(), isError: true);
         }
+      } finally {
+        if (mounted) setState(() => _busyAction = false);
       }
     }
 
-    amountCtrl.dispose();
-    refCtrl.dispose();
-    notesCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      amountCtrl.dispose();
+      refCtrl.dispose();
+      notesCtrl.dispose();
+    });
   }
 
-  Future<void> _completeDraft(
-    BuildContext context,
-    WidgetRef ref,
-    SaleModel sale,
-  ) async {
+  Future<void> _completeDraft(SaleModel sale) async {
+    if (_busyAction) return;
+    setState(() => _busyAction = true);
     try {
       await ref.read(salesProvider.notifier).completeSale(sale.id);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sale completed & stock deducted')),
-        );
+      if (mounted) {
+        showAppSnackBar(context, 'Sale completed & stock deducted');
       }
-    } on AppException catch (exc) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(exc.message)),
-        );
+    } catch (exc) {
+      if (mounted) {
+        showAppSnackBar(context, exc.toString(), isError: true);
       }
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
     }
   }
 
-  Future<void> _cancelSale(
-    BuildContext context,
-    WidgetRef ref,
-    SaleModel sale,
-  ) async {
+  Future<void> _cancelSale(SaleModel sale) async {
+    if (_busyAction) return;
     final reasonCtrl = TextEditingController();
+    String? dialogError;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Cancel ${sale.invoiceNumber}?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              sale.status == 'completed'
-                  ? 'Cancelling this completed sale will restore product stock and mark posted payments reversed.'
-                  : 'Cancel this draft sale?',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Cancellation Reason *',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Cancel ${sale.invoiceNumber}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                sale.status == 'completed'
+                    ? 'Cancelling this completed sale will restore product stock and mark posted payments reversed.'
+                    : 'Cancel this draft sale?',
               ),
-              maxLines: 2,
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Cancellation Reason *',
+                  errorText: dialogError,
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep Sale'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.errorRed),
+              onPressed: () {
+                if (reasonCtrl.text.trim().length < 2) {
+                  setDialogState(
+                    () => dialogError = 'Please enter a cancellation reason.',
+                  );
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Confirm Cancel'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep Sale'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.errorRed),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm Cancel'),
-          ),
-        ],
       ),
     );
-    if (confirm == true) {
+    if (confirm == true && mounted) {
+      setState(() => _busyAction = true);
       try {
         await ref
             .read(salesProvider.notifier)
-            .cancelSale(sale.id, reasonCtrl.text);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Sale cancelled')),
-          );
+            .cancelSale(sale.id, reasonCtrl.text.trim());
+        if (mounted) {
+          showAppSnackBar(context, 'Sale cancelled');
         }
-      } on AppException catch (exc) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(exc.message)),
-          );
+      } catch (exc) {
+        if (mounted) {
+          showAppSnackBar(context, exc.toString(), isError: true);
         }
+      } finally {
+        if (mounted) setState(() => _busyAction = false);
       }
     }
-    reasonCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 300), reasonCtrl.dispose);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final activeBiz = ref.watch(activeBusinessProvider);
-    final detailAsync = ref.watch(saleDetailProvider(saleId));
+    final detailAsync = ref.watch(saleDetailProvider(widget.saleId));
     final canWrite = activeBiz?.hasPermission('sale:write') ?? false;
     final canPay = activeBiz?.hasPermission('sale:payment') ?? false;
     final canCancel = activeBiz?.hasPermission('sale:cancel') ?? false;
@@ -243,7 +281,7 @@ class SaleDetailScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'View Invoice',
             icon: const Icon(Icons.receipt_outlined),
-            onPressed: () => context.push('/sales/$saleId/invoice'),
+            onPressed: () => context.push('/sales/${widget.saleId}/invoice'),
           ),
         ],
       ),
@@ -251,7 +289,7 @@ class SaleDetailScreen extends ConsumerWidget {
         loading: () => const LoadingView(),
         error: (err, _) => ErrorStateView(
           message: err.toString(),
-          onRetry: () => ref.invalidate(saleDetailProvider(saleId)),
+          onRetry: () => ref.invalidate(saleDetailProvider(widget.saleId)),
         ),
         data: (sale) {
           if (sale == null) {
@@ -259,7 +297,8 @@ class SaleDetailScreen extends ConsumerWidget {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(saleDetailProvider(saleId)),
+            onRefresh: () async =>
+                ref.invalidate(saleDetailProvider(widget.saleId)),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -336,7 +375,8 @@ class SaleDetailScreen extends ConsumerWidget {
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 44),
                         ),
-                        onPressed: () => _completeDraft(context, ref, sale),
+                        onPressed:
+                            _busyAction ? null : () => _completeDraft(sale),
                         icon: const Icon(Icons.check_rounded),
                         label: const Text('Complete Sale'),
                       ),
@@ -347,7 +387,8 @@ class SaleDetailScreen extends ConsumerWidget {
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 44),
                         ),
-                        onPressed: () => _recordPayment(context, ref, sale),
+                        onPressed:
+                            _busyAction ? null : () => _recordPayment(sale),
                         icon: const Icon(Icons.payments_outlined),
                         label: const Text('Record Payment'),
                       ),
@@ -366,7 +407,7 @@ class SaleDetailScreen extends ConsumerWidget {
                           minimumSize: const Size(0, 44),
                           foregroundColor: AppTheme.errorRed,
                         ),
-                        onPressed: () => _cancelSale(context, ref, sale),
+                        onPressed: _busyAction ? null : () => _cancelSale(sale),
                         icon: const Icon(Icons.cancel_outlined),
                         label: const Text('Cancel Sale'),
                       ),

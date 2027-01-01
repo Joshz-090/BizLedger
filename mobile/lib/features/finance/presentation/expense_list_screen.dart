@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
+import 'package:bizledger/core/errors/error_translator.dart';
+import 'package:bizledger/core/l10n/locale_controller.dart';
 import 'package:bizledger/core/utils/formatters.dart';
 import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
@@ -202,139 +204,9 @@ class ExpenseListScreen extends ConsumerWidget {
     List<FinanceCategoryModel> cats,
     List<FinancialAccountModel> accounts,
   ) async {
-    var categoryId = cats.first.id;
-    String? accountId = accounts.isNotEmpty ? accounts.first.id : null;
-    var paymentMethod = 'cash';
-    var isPaid = true;
-    final descCtrl = TextEditingController();
-    final amountCtrl = TextEditingController();
-    final payeeCtrl = TextEditingController();
-
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('Record Operating Expense'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: categoryId,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: [
-                    for (final c in cats)
-                      DropdownMenuItem(value: c.id, child: Text(c.name)),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => categoryId = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: descCtrl,
-                  decoration: const InputDecoration(labelText: 'Description'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(labelText: 'Amount'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: payeeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Payee / Vendor (optional)',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Paid Immediately'),
-                  value: isPaid,
-                  onChanged: (v) => setState(() => isPaid = v),
-                ),
-                if (isPaid && accounts.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: accountId,
-                    decoration: const InputDecoration(
-                      labelText: 'Payment Account',
-                    ),
-                    items: [
-                      for (final a in accounts)
-                        DropdownMenuItem(value: a.id, child: Text(a.name)),
-                    ],
-                    onChanged: (v) => setState(() => accountId = v),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: paymentMethod,
-                    decoration: const InputDecoration(labelText: 'Method'),
-                    items: const [
-                      DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                      DropdownMenuItem(
-                        value: 'bank_transfer',
-                        child: Text('Bank Transfer'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'mobile_money',
-                        child: Text('Mobile Money'),
-                      ),
-                      DropdownMenuItem(value: 'other', child: Text('Other')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => paymentMethod = v);
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: () async {
-                final biz = ref.read(activeBusinessProvider);
-                if (biz == null || descCtrl.text.trim().length < 2) return;
-                try {
-                  await ref.read(financeRepositoryProvider).createExpense(
-                    biz.id,
-                    {
-                      'category_id': categoryId,
-                      if (isPaid && accountId != null)
-                        'financial_account_id': accountId,
-                      if (payeeCtrl.text.trim().isNotEmpty)
-                        'payee_name': payeeCtrl.text.trim(),
-                      'description': descCtrl.text.trim(),
-                      'amount': amountCtrl.text.trim(),
-                      'payment_method': paymentMethod,
-                      'is_paid': isPaid,
-                      'status': 'posted',
-                      'idempotency_key': const Uuid().v4(),
-                    },
-                  );
-                  ref.invalidate(expenseListProvider);
-                  ref.invalidate(financeSummaryProvider);
-                  ref.invalidate(financialAccountsProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (e) {
-                  if (context.mounted) {
-                    showAppSnackBar(context, e.toString(), isError: true);
-                  }
-                }
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _AddExpenseDialog(cats: cats, accounts: accounts),
     );
   }
 
@@ -344,97 +216,364 @@ class ExpenseListScreen extends ConsumerWidget {
     ExpenseRecordModel expense,
     List<FinancialAccountModel> accounts,
   ) async {
-    final amountCtrl = TextEditingController(
-      text: expense.outstandingAmount.toStringAsFixed(2),
-    );
-    String? accountId = accounts.isNotEmpty ? accounts.first.id : null;
-    var method = 'cash';
-
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text('Pay ${expense.referenceNumber}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(labelText: 'Payment Amount'),
-                ),
-                const SizedBox(height: 10),
-                if (accounts.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    initialValue: accountId,
-                    decoration: const InputDecoration(labelText: 'Pay From'),
-                    items: [
-                      for (final a in accounts)
-                        DropdownMenuItem(value: a.id, child: Text(a.name)),
-                    ],
-                    onChanged: (v) => setState(() => accountId = v),
-                  ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: method,
-                  decoration: const InputDecoration(labelText: 'Method'),
-                  items: const [
-                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                    DropdownMenuItem(
-                      value: 'bank_transfer',
-                      child: Text('Bank Transfer'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'mobile_money',
-                      child: Text('Mobile Money'),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => method = v);
-                  },
-                ),
+      builder: (_) => _PayExpenseDialog(expense: expense, accounts: accounts),
+    );
+  }
+}
+
+class _AddExpenseDialog extends ConsumerStatefulWidget {
+  const _AddExpenseDialog({required this.cats, required this.accounts});
+
+  final List<FinanceCategoryModel> cats;
+  final List<FinancialAccountModel> accounts;
+
+  @override
+  ConsumerState<_AddExpenseDialog> createState() => _AddExpenseDialogState();
+}
+
+class _AddExpenseDialogState extends ConsumerState<_AddExpenseDialog> {
+  late String _categoryId;
+  String? _accountId;
+  String _paymentMethod = 'cash';
+  bool _isPaid = true;
+  final _descCtrl = TextEditingController();
+  final _amountCtrl = TextEditingController();
+  final _payeeCtrl = TextEditingController();
+  bool _saving = false;
+  String? _dialogError;
+
+  @override
+  void initState() {
+    super.initState();
+    _categoryId = widget.cats.first.id;
+    _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
+  }
+
+  @override
+  void dispose() {
+    _descCtrl.dispose();
+    _amountCtrl.dispose();
+    _payeeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final biz = ref.read(activeBusinessProvider);
+    if (biz == null) return;
+    if (_descCtrl.text.trim().length < 2) {
+      setState(
+        () => _dialogError = 'Enter a description (at least 2 characters).',
+      );
+      return;
+    }
+    final parsedAmt = Decimal.tryParse(_amountCtrl.text.trim());
+    if (parsedAmt == null || parsedAmt <= Decimal.zero) {
+      setState(() => _dialogError = 'Enter a valid amount greater than 0.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _dialogError = null;
+    });
+    try {
+      await ref.read(financeRepositoryProvider).createExpense(
+        biz.id,
+        {
+          'category_id': _categoryId,
+          if (_isPaid && _accountId != null) 'financial_account_id': _accountId,
+          if (_payeeCtrl.text.trim().isNotEmpty)
+            'payee_name': _payeeCtrl.text.trim(),
+          'description': _descCtrl.text.trim(),
+          'amount': parsedAmt.toStringAsFixed(2),
+          'payment_method': _paymentMethod,
+          'is_paid': _isPaid,
+          'status': 'posted',
+          'idempotency_key': const Uuid().v4(),
+        },
+      );
+      ref.invalidate(expenseListProvider);
+      ref.invalidate(financeSummaryProvider);
+      ref.invalidate(financialAccountsProvider);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        final s = ref.read(appStringsProvider);
+        setState(() {
+          _saving = false;
+          _dialogError = ErrorTranslator.toUserMessage(e, s);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Record Operating Expense'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _categoryId,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                for (final c in widget.cats)
+                  DropdownMenuItem(value: c.id, child: Text(c.name)),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: () async {
-                final biz = ref.read(activeBusinessProvider);
-                if (biz == null) return;
-                try {
-                  await ref.read(financeRepositoryProvider).payExpense(
-                    biz.id,
-                    expense.id,
-                    {
-                      'amount': amountCtrl.text.trim(),
-                      'financial_account_id': ?accountId,
-                      'payment_method': method,
-                      'idempotency_key': const Uuid().v4(),
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _categoryId = v);
                     },
-                  );
-                  ref.invalidate(expenseListProvider);
-                  ref.invalidate(financeSummaryProvider);
-                  ref.invalidate(financialAccountsProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (e) {
-                  if (context.mounted) {
-                    showAppSnackBar(context, e.toString(), isError: true);
-                  }
-                }
-              },
-              child: const Text('Record Payment'),
             ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _descCtrl,
+              enabled: !_saving,
+              decoration: const InputDecoration(labelText: 'Description'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _amountCtrl,
+              enabled: !_saving,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Amount'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _payeeCtrl,
+              enabled: !_saving,
+              decoration: const InputDecoration(
+                labelText: 'Payee / Vendor (optional)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Paid Immediately'),
+              value: _isPaid,
+              onChanged: _saving ? null : (v) => setState(() => _isPaid = v),
+            ),
+            if (_isPaid && widget.accounts.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _accountId,
+                decoration: const InputDecoration(labelText: 'Payment Account'),
+                items: [
+                  for (final a in widget.accounts)
+                    DropdownMenuItem(value: a.id, child: Text(a.name)),
+                ],
+                onChanged:
+                    _saving ? null : (v) => setState(() => _accountId = v),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _paymentMethod,
+                decoration: const InputDecoration(labelText: 'Method'),
+                items: const [
+                  DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                  DropdownMenuItem(
+                    value: 'bank_transfer',
+                    child: Text('Bank Transfer'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'mobile_money',
+                    child: Text('Mobile Money'),
+                  ),
+                  DropdownMenuItem(value: 'other', child: Text('Other')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (v) {
+                        if (v != null) setState(() => _paymentMethod = v);
+                      },
+              ),
+            ],
+            if (_dialogError != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _dialogError!,
+                style: const TextStyle(
+                  color: AppTheme.errorRed,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving...' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PayExpenseDialog extends ConsumerStatefulWidget {
+  const _PayExpenseDialog({required this.expense, required this.accounts});
+
+  final ExpenseRecordModel expense;
+  final List<FinancialAccountModel> accounts;
+
+  @override
+  ConsumerState<_PayExpenseDialog> createState() => _PayExpenseDialogState();
+}
+
+class _PayExpenseDialogState extends ConsumerState<_PayExpenseDialog> {
+  late final TextEditingController _amountCtrl;
+  String? _accountId;
+  String _method = 'cash';
+  bool _saving = false;
+  String? _dialogError;
+
+  @override
+  void initState() {
+    super.initState();
+    _amountCtrl = TextEditingController(
+      text: widget.expense.outstandingAmount.toStringAsFixed(2),
+    );
+    _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
+  }
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final biz = ref.read(activeBusinessProvider);
+    if (biz == null) return;
+    final parsedAmt = Decimal.tryParse(_amountCtrl.text.trim());
+    if (parsedAmt == null || parsedAmt <= Decimal.zero) {
+      setState(() => _dialogError = 'Enter a payment amount greater than 0.');
+      return;
+    }
+    if (parsedAmt > widget.expense.outstandingAmount) {
+      setState(
+        () => _dialogError = 'Payment exceeds outstanding expense balance.',
+      );
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _dialogError = null;
+    });
+    try {
+      await ref.read(financeRepositoryProvider).payExpense(
+        biz.id,
+        widget.expense.id,
+        {
+          'amount': parsedAmt.toStringAsFixed(2),
+          'financial_account_id': ?_accountId,
+          'payment_method': _method,
+          'idempotency_key': const Uuid().v4(),
+        },
+      );
+      ref.invalidate(expenseListProvider);
+      ref.invalidate(financeSummaryProvider);
+      ref.invalidate(financialAccountsProvider);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        final s = ref.read(appStringsProvider);
+        setState(() {
+          _saving = false;
+          _dialogError = ErrorTranslator.toUserMessage(e, s);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Pay ${widget.expense.referenceNumber}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _amountCtrl,
+              enabled: !_saving,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Payment Amount'),
+            ),
+            const SizedBox(height: 10),
+            if (widget.accounts.isNotEmpty)
+              DropdownButtonFormField<String>(
+                initialValue: _accountId,
+                decoration: const InputDecoration(labelText: 'Pay From'),
+                items: [
+                  for (final a in widget.accounts)
+                    DropdownMenuItem(value: a.id, child: Text(a.name)),
+                ],
+                onChanged:
+                    _saving ? null : (v) => setState(() => _accountId = v),
+              ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _method,
+              decoration: const InputDecoration(labelText: 'Method'),
+              items: const [
+                DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                DropdownMenuItem(
+                  value: 'bank_transfer',
+                  child: Text('Bank Transfer'),
+                ),
+                DropdownMenuItem(
+                  value: 'mobile_money',
+                  child: Text('Mobile Money'),
+                ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _method = v);
+                    },
+            ),
+            if (_dialogError != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _dialogError!,
+                style: const TextStyle(
+                  color: AppTheme.errorRed,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving...' : 'Record Payment'),
+        ),
+      ],
     );
   }
 }

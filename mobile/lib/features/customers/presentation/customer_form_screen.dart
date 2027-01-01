@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizledger/core/errors/app_exception.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/customers/domain/customer_model.dart';
 import 'package:bizledger/features/customers/presentation/customer_controller.dart';
@@ -83,21 +83,16 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
             );
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.isEditing
-                ? 'Customer updated successfully'
-                : 'Customer created successfully',
-          ),
-        ),
+      showAppSnackBar(
+        context,
+        widget.isEditing
+            ? 'Customer updated successfully'
+            : 'Customer created successfully',
       );
       context.pop();
-    } on AppException catch (exc) {
+    } catch (exc) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(exc.message)),
-      );
+      showAppSnackBar(context, exc.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

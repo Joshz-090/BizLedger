@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
-import 'package:bizledger/core/errors/app_exception.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/features/businesses/presentation/business_controller.dart';
 import 'package:bizledger/features/customers/data/customer_repository.dart';
 import 'package:bizledger/features/customers/domain/customer_model.dart';
@@ -278,17 +278,11 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
             ),
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Sale ${created.invoiceNumber} saved'),
-        ),
-      );
+      showAppSnackBar(context, 'Sale ${created.invoiceNumber} saved');
       context.pushReplacement('/sales/${created.id}');
-    } on AppException catch (exc) {
+    } catch (exc) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(exc.message)),
-      );
+      showAppSnackBar(context, exc.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizledger/app/theme/app_theme.dart';
 import 'package:bizledger/core/utils/formatters.dart';
+import 'package:bizledger/core/widgets/biz_widgets.dart';
 import 'package:bizledger/core/widgets/state_views.dart';
 import 'package:bizledger/features/ai/data/ai_repository.dart';
 import 'package:bizledger/features/ai/domain/ai_model.dart';
@@ -243,20 +244,15 @@ class _ProposalCardState extends ConsumerState<_ProposalCard> {
       ref.invalidate(purchasesProvider);
       ref.invalidate(notificationsListProvider);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            res.status == 'executed'
-                ? (res.resultSummary ?? 'AI proposal executed.')
-                : 'Execution ${res.status}: ${res.resultSummary ?? ''}',
-          ),
-        ),
+      showAppSnackBar(
+        context,
+        res.status == 'executed'
+            ? (res.resultSummary ?? 'AI proposal executed.')
+            : 'Execution ${res.status}: ${res.resultSummary ?? ''}',
       );
     } catch (exc) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$exc')),
-      );
+      showAppSnackBar(context, exc.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -270,14 +266,10 @@ class _ProposalCardState extends ConsumerState<_ProposalCard> {
           .rejectProposal(widget.businessId, widget.proposal.id);
       ref.invalidate(aiProposalsProvider);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('AI proposal rejected.')),
-      );
+      showAppSnackBar(context, 'AI proposal rejected.');
     } catch (exc) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$exc')),
-      );
+      showAppSnackBar(context, exc.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

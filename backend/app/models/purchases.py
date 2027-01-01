@@ -45,8 +45,8 @@ class Purchase(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     reference_number: Mapped[str] = mapped_column(String(40), nullable=False)
-    supplier_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), nullable=False, index=True
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True, index=True
     )
     purchase_date: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False

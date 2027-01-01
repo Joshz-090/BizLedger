@@ -141,6 +141,22 @@ class ErrorTranslator {
     ])) {
       return s.errServiceNotReady;
     }
+    if (_containsAny(low, const [
+      'invalid invitation token',
+      'string should have at least 8 characters',
+      'invitation is no longer valid',
+    ])) {
+      return s.errInvalidInviteToken;
+    }
+    if (low.contains('invitation has expired')) {
+      return s.errInviteExpired;
+    }
+    if (low.contains('different email address')) {
+      return s.errInviteWrongEmail;
+    }
+    if (low.contains('already an active member')) {
+      return s.errInviteAlreadyMember;
+    }
 
     // If the string looks like raw developer code/trace, replace with friendly text
     if (_looksTechnical(raw)) {

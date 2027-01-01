@@ -7,7 +7,18 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
 
-ProductUnit = Literal["piece", "kg", "g", "l", "ml", "box", "packet", "carton"]
+ProductUnit = Literal[
+    "piece",
+    "kg",
+    "g",
+    "l",
+    "ml",
+    "box",
+    "packet",
+    "carton",
+    "number",
+    "unitless",
+]
 
 MoneyDecimal = Annotated[
     Decimal,

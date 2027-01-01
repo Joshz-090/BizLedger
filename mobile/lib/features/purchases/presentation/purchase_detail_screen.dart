@@ -284,7 +284,7 @@ class PurchaseDetailScreen extends ConsumerWidget {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('Supplier: ${purchase.supplierName ?? 'N/A'}'),
+                        Text('Supplier: ${purchase.supplierName ?? 'Guest Supplier'}'),
                         Text(
                           'Date: ${Formatters.dateTime(purchase.purchaseDate)}',
                           style: TextStyle(

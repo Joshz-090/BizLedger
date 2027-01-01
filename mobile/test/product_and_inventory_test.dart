@@ -80,6 +80,18 @@ void main() {
       expect(find.text('Product name is required'), findsOneWidget);
       expect(find.text('SKU is required'), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Unit of Measurement *'),
+      );
+      await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Unit of Measurement *'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Number only'), findsWidgets);
+      expect(find.text('Unitless'), findsWidgets);
+      await tester.tap(find.text('Piece').last);
+      await tester.pumpAndSettle();
+
       // Fill product form
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Product Name *'),

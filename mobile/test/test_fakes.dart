@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:bizledger/core/errors/app_exception.dart';
 import 'package:bizledger/core/offline/offline_store.dart';
 import 'package:bizledger/core/storage/secure_storage_service.dart';
 import 'package:bizledger/features/authentication/data/auth_repository.dart';
@@ -329,12 +330,50 @@ class FakeBusinessRepository implements BusinessRepository {
 
   @override
   Future<MembershipModel> acceptInvitationById(String invitationId) async {
-    throw UnimplementedError();
+    final idx = invitations.indexWhere((i) => i.id == invitationId);
+    if (idx == -1) {
+      throw const AppException(
+        message: 'Invitation not found',
+        code: 'NOT_FOUND',
+        statusCode: 404,
+      );
+    }
+    final inv = invitations.removeAt(idx);
+    return MembershipModel(
+      id: 'mem-accepted',
+      businessId: inv.businessId,
+      userId: 'user-1',
+      userEmail: inv.email,
+      userFullName: 'Abebe Bikila',
+      roleCode: inv.roleCode,
+      roleName: inv.roleName,
+      status: 'active',
+      joinedAt: DateTime.utc(2026, 1, 2),
+      createdAt: DateTime.utc(2026, 1, 2),
+    );
   }
 
   @override
   Future<MembershipModel> acceptInvitationByToken(String inviteToken) async {
-    throw UnimplementedError();
+    if (inviteToken.trim() != 'valid-invite-token-123') {
+      throw const AppException(
+        message: 'Invalid invitation token',
+        code: 'NOT_FOUND',
+        statusCode: 404,
+      );
+    }
+    return MembershipModel(
+      id: 'mem-token',
+      businessId: 'biz-1',
+      userId: 'user-1',
+      userEmail: 'abebe@bizledger.et',
+      userFullName: 'Abebe Bikila',
+      roleCode: 'cashier',
+      roleName: 'Cashier',
+      status: 'active',
+      joinedAt: DateTime.utc(2026, 1, 2),
+      createdAt: DateTime.utc(2026, 1, 2),
+    );
   }
 
   @override
@@ -1077,7 +1116,7 @@ class FakePurchaseRepository implements PurchaseRepository {
       referenceNumber:
           'PUR-${(purchases.length + 1).toString().padLeft(5, '0')}',
       supplierId: input.supplierId,
-      supplierName: 'Adaa Agro Union',
+      supplierName: input.supplierId == null ? null : 'Adaa Agro Union',
       purchaseDate: DateTime.utc(2026, 1, 5),
       status: input.status,
       currency: 'ETB',

@@ -207,6 +207,31 @@ def test_invitation_lifecycle_ownership_transfer_archive_and_audit_logs(
         == 403
     )
 
+    # Invited second user can accept directly by invitation ID
+    by_id_email = "cashier_by_id@bizledger.et"
+    cashier_token = build_supabase_jwt(email=by_id_email, full_name="Cashier Two")
+    assert client.get("/api/v1/auth/me", headers=auth_headers(cashier_token)).status_code == 200
+    inv2_resp = client.post(
+        f"/api/v1/businesses/{biz_id}/invitations",
+        headers=auth_headers(owner_token),
+        json={"email": by_id_email, "role_code": "cashier", "expires_in_days": 3},
+    )
+    assert inv2_resp.status_code == 201
+    inv2_id = inv2_resp.json()["data"]["invitation"]["id"]
+    accept_by_id_resp = client.post(
+        f"/api/v1/invitations/{inv2_id}/accept",
+        headers=auth_headers(cashier_token),
+    )
+    assert accept_by_id_resp.status_code == 200
+    assert accept_by_id_resp.json()["data"]["role_code"] == "cashier"
+    assert (
+        client.post(
+            f"/api/v1/invitations/{inv2_id}/accept",
+            headers=auth_headers(cashier_token),
+        ).status_code
+        == 422
+    )
+
     # Staff sees pending invitation and accepts via token
     pending_list = client.get("/api/v1/invitations/pending", headers=auth_headers(employee_token))
     assert pending_list.status_code == 200

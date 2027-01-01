@@ -10,6 +10,8 @@ const List<String> kProductUnits = [
   'box',
   'packet',
   'carton',
+  'number',
+  'unitless',
 ];
 
 /// Product catalog model with exact Decimal monetary and stock values.

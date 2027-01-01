@@ -106,13 +106,13 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
   Future<void> _pickCustomer() async {
     final biz = ref.read(activeBusinessProvider);
     if (biz == null) return;
-    final selected = await showModalBottomSheet<CustomerModel?>(
+    final selected = await showModalBottomSheet<_PickedCustomer>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _CustomerPickerSheet(businessId: biz.id),
     );
     if (selected != null) {
-      setState(() => _selectedCustomer = selected);
+      setState(() => _selectedCustomer = selected.customer);
     }
   }
 
@@ -309,15 +309,17 @@ class _CreateSaleScreenState extends ConsumerState<CreateSaleScreen> {
             child: ListTile(
               leading: const Icon(Icons.person_outline_rounded),
               title: Text(
-                _selectedCustomer?.name ?? 'Walk-in Customer',
+                _selectedCustomer?.name ?? 'Guest (Walk-in Customer)',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                _selectedCustomer?.phone ?? 'Tap to select a registered customer',
+                _selectedCustomer?.phone ??
+                    'Default one-time guest • Tap to select a registered customer',
               ),
               trailing: _selectedCustomer != null
                   ? IconButton(
                       icon: const Icon(Icons.clear_rounded),
+                      tooltip: 'Switch back to Guest',
                       onPressed: () => setState(() => _selectedCustomer = null),
                     )
                   : const Icon(Icons.chevron_right_rounded),
@@ -789,6 +791,12 @@ class _ProductPickerSheetState extends ConsumerState<_ProductPickerSheet> {
   }
 }
 
+class _PickedCustomer {
+  const _PickedCustomer(this.customer);
+
+  final CustomerModel? customer;
+}
+
 class _CustomerPickerSheet extends ConsumerStatefulWidget {
   const _CustomerPickerSheet({required this.businessId});
 
@@ -862,7 +870,18 @@ class _CustomerPickerSheetState extends ConsumerState<_CustomerPickerSheet> {
                   _load();
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded),
+                title: const Text(
+                  'Guest (Walk-in Customer)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('Use default one-time guest customer'),
+                onTap: () => Navigator.pop(context, const _PickedCustomer(null)),
+              ),
+              const Divider(height: 1),
+              const SizedBox(height: 8),
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
@@ -877,7 +896,10 @@ class _CustomerPickerSheetState extends ConsumerState<_CustomerPickerSheet> {
                                   return ListTile(
                                     title: Text(c.name),
                                     subtitle: Text(c.phone ?? c.customerType),
-                                    onTap: () => Navigator.pop(context, c),
+                                    onTap: () => Navigator.pop(
+                                      context,
+                                      _PickedCustomer(c),
+                                    ),
                                   );
                                 },
                               ),

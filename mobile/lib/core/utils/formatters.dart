@@ -31,7 +31,10 @@ class Formatters {
   }
 
   static String quantity(Decimal value, String unit) {
-    return '${decimalPlain(value)} ${unitLabel(unit)}';
+    final label = unitLabel(unit);
+    return label.isEmpty
+        ? decimalPlain(value)
+        : '${decimalPlain(value)} $label';
   }
 
   static String unitLabel(String unit) {
@@ -44,6 +47,8 @@ class Formatters {
       'box' => 'box',
       'packet' => 'pkt',
       'carton' => 'ctn',
+      'number' => 'no.',
+      'unitless' => '',
       _ => unit,
     };
   }
@@ -58,6 +63,8 @@ class Formatters {
       'box' => 'Box',
       'packet' => 'Packet',
       'carton' => 'Carton',
+      'number' => 'Number only',
+      'unitless' => 'Unitless',
       _ => unit,
     };
   }

@@ -284,7 +284,7 @@ class SaleDetailScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Customer: ${sale.customerName ?? 'Walk-in Customer'}',
+                          'Customer: ${sale.customerName ?? 'Guest (Walk-in)'}',
                         ),
                         Text(
                           'Date: ${Formatters.dateTime(sale.saleDate)}',

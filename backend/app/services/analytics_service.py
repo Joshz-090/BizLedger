@@ -625,9 +625,11 @@ class AnalyticsService:
             d_amt, d_cnt = daily_map[l_date]
             daily_map[l_date] = (d_amt + gt, d_cnt + 1)
 
+            s_key = str(pur.supplier_id) if pur.supplier_id else "guest"
+            s_name = pur.supplier.name if pur.supplier else "Guest Supplier"
             s_entry = sup_map.setdefault(
-                str(pur.supplier_id),
-                {"id": str(pur.supplier_id), "name": pur.supplier.name if pur.supplier else "Supplier", "amt": Decimal("0.00"), "cnt": 0, "sec": Decimal("0.00")},
+                s_key,
+                {"id": str(pur.supplier_id) if pur.supplier_id else None, "name": s_name, "amt": Decimal("0.00"), "cnt": 0, "sec": Decimal("0.00")},
             )
             s_entry["amt"] += gt
             s_entry["cnt"] += 1
@@ -1382,6 +1384,8 @@ class AnalyticsService:
         period_total = Decimal("0.00")
         for pur in purchases:
             period_total += Decimal(pur.grand_total)
+            if pur.supplier_id is None:
+                continue
             entry = sup_map.setdefault(
                 str(pur.supplier_id),
                 {"id": str(pur.supplier_id), "name": pur.supplier.name if pur.supplier else "Supplier", "amt": Decimal("0.00"), "out": Decimal("0.00"), "cnt": 0},

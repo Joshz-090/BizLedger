@@ -84,3 +84,12 @@ def test_domain_exception_maps_to_consistent_error_envelope() -> None:
     assert body["error"]["code"] == "NOT_FOUND"
     assert body["error"]["message"] == "Product does not exist"
     assert body["request_id"]
+
+
+def test_auth_confirmed_landing_page(client: TestClient) -> None:
+    for path in ("/auth/confirmed", "/auth/callback"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "text/html" in response.headers["content-type"]
+        assert "Email Confirmed!" in response.text
+        assert "bizledger://login-callback" in response.text

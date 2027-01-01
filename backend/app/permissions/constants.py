@@ -191,6 +191,8 @@ VALID_PRODUCT_UNITS: tuple[str, ...] = (
     "box",
     "packet",
     "carton",
+    "number",
+    "unitless",
 )
 
 PHASE1_MOVEMENT_TYPES: tuple[str, ...] = (

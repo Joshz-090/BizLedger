@@ -132,8 +132,10 @@ class PurchaseService:
 
     @staticmethod
     def _validate_supplier(
-        db: Session, business_id: uuid.UUID, supplier_id: uuid.UUID
+        db: Session, business_id: uuid.UUID, supplier_id: uuid.UUID | None
     ) -> None:
+        if supplier_id is None:
+            return
         supplier = SupplierRepository.get_by_id(db, business_id, supplier_id)
         if supplier is None:
             raise NotFoundError("Selected supplier does not exist in this business")

@@ -235,3 +235,33 @@ def test_purchase_cancellation_reversal_and_rbac(
             f"/api/v1/businesses/{biz_id}/products/{product_id}", headers=headers
         ).json()["data"]["current_stock"]
     ) == Decimal("5.000")
+
+
+def test_guest_purchase_without_registered_supplier(client: TestClient) -> None:
+    headers, biz_id, product_id, _ = _setup_owner_product_supplier(client)
+
+    guest_pur = client.post(
+        f"/api/v1/businesses/{biz_id}/purchases",
+        headers=headers,
+        json={
+            "status": "received",
+            "items": [{"product_id": product_id, "quantity": "2.000"}],
+            "initial_payment": {
+                "amount": "7600.00",
+                "payment_method": "cash",
+            },
+        },
+    )
+    assert guest_pur.status_code == 201
+    data = guest_pur.json()["data"]
+    assert data["supplier_id"] is None
+    assert data["supplier_name"] is None
+    assert data["payment_status"] == "paid"
+    assert Decimal(data["grand_total"]) == Decimal("7600.00")
+
+    # Stock increases from 5 to 7 cleanly
+    assert Decimal(
+        client.get(
+            f"/api/v1/businesses/{biz_id}/products/{product_id}", headers=headers
+        ).json()["data"]["current_stock"]
+    ) == Decimal("7.000")

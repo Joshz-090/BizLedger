@@ -114,7 +114,7 @@ class PurchaseModel {
     required this.id,
     required this.businessId,
     required this.referenceNumber,
-    required this.supplierId,
+    this.supplierId,
     this.supplierName,
     required this.purchaseDate,
     required this.status,
@@ -143,7 +143,7 @@ class PurchaseModel {
   final String id;
   final String businessId;
   final String referenceNumber;
-  final String supplierId;
+  final String? supplierId;
   final String? supplierName;
   final DateTime purchaseDate;
   final String status;
@@ -175,7 +175,7 @@ class PurchaseModel {
       id: json['id'] as String,
       businessId: json['business_id'] as String,
       referenceNumber: json['reference_number'] as String,
-      supplierId: json['supplier_id'] as String,
+      supplierId: json['supplier_id']?.toString(),
       supplierName: json['supplier_name'] as String?,
       purchaseDate: DateTime.parse(json['purchase_date'] as String),
       status: json['status'] as String,
@@ -285,7 +285,7 @@ class PurchaseItemInput {
 
 class PurchaseCreateInput {
   const PurchaseCreateInput({
-    required this.supplierId,
+    this.supplierId,
     this.status = 'received',
     this.discountAmount,
     this.taxRate,
@@ -295,7 +295,7 @@ class PurchaseCreateInput {
     this.initialPayment,
   });
 
-  final String supplierId;
+  final String? supplierId;
   final String status;
   final Decimal? discountAmount;
   final Decimal? taxRate;
@@ -305,7 +305,7 @@ class PurchaseCreateInput {
   final SalePaymentInput? initialPayment;
 
   Map<String, dynamic> toJson() => {
-        'supplier_id': supplierId,
+        if (supplierId != null) 'supplier_id': supplierId,
         'status': status,
         if (discountAmount != null)
           'discount_amount': discountAmount!.toStringAsFixed(2),

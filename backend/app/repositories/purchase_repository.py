@@ -224,6 +224,7 @@ class PurchaseRepository:
         filters = [
             Purchase.business_id == business_id,
             Purchase.status == "received",
+            Purchase.supplier_id.is_not(None),
         ]
         if supplier_ids is not None:
             if not supplier_ids:

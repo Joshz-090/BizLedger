@@ -28,9 +28,9 @@ class PurchaseItemInput(BaseModel):
 
 
 class PurchaseCreateRequest(BaseModel):
-    """Create a supplier purchase in draft, ordered, or received status."""
+    """Create a supplier purchase (optional supplier_id supports one-time guest suppliers)."""
 
-    supplier_id: uuid.UUID
+    supplier_id: uuid.UUID | None = None
     purchase_date: datetime | None = None
     due_date: datetime | None = None
     status: Literal["draft", "ordered", "received"] = "received"
@@ -137,7 +137,7 @@ class PurchaseResponse(BaseModel):
     id: uuid.UUID
     business_id: uuid.UUID
     reference_number: str
-    supplier_id: uuid.UUID
+    supplier_id: uuid.UUID | None = None
     supplier_name: str | None = None
     purchase_date: datetime
     due_date: datetime | None = None

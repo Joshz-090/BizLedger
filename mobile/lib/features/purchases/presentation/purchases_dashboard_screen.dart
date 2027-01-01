@@ -273,7 +273,7 @@ class PurchaseListCard extends StatelessWidget {
           children: [
             const SizedBox(height: 4),
             Text(
-              '${purchase.supplierName ?? 'Supplier'} • ${Formatters.dateTime(purchase.purchaseDate)}',
+              '${purchase.supplierName ?? 'Guest Supplier'} • ${Formatters.dateTime(purchase.purchaseDate)}',
             ),
             const SizedBox(height: 6),
             Wrap(

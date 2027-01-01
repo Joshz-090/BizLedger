@@ -271,4 +271,78 @@ void main() {
     );
     expect(find.text('ፈጣን ተግባራት'), findsOneWidget);
   });
+
+  testWidgets('Settings -> My Business Invitations handles Accept token validation, inline errors, and success', (
+    WidgetTester tester,
+  ) async {
+    final authRepo = FakeAuthRepository(initialToken: 'tok-inv');
+    final businessRepo = FakeBusinessRepository(
+      seed: [
+        BusinessModel(
+          id: 'biz-1',
+          name: 'Addis Spice Mart',
+          businessType: 'Retail',
+          country: 'Ethiopia',
+          defaultCurrency: 'ETB',
+          allowNegativeStock: false,
+          ownerUserId: 'user-1',
+          isActive: true,
+          roleCode: 'owner',
+          permissions: const [
+            'business:read',
+            'product:read',
+            'inventory:read',
+          ],
+          createdAt: DateTime.utc(2026, 1, 1),
+          updatedAt: DateTime.utc(2026, 1, 1),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: buildTestOverrides(
+          authRepo: authRepo,
+          businessRepo: businessRepo,
+        ),
+        child: const BizLedgerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('My Business Invitations'));
+    await tester.tap(find.text('My Business Invitations'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pending Invitations'), findsOneWidget);
+    await tester.tap(find.text('Enter Invite Token'));
+    await tester.pumpAndSettle();
+
+    // Empty submit validates cleanly
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(find.text('Please enter an invite token.'), findsOneWidget);
+
+    // Invalid token shows friendly inline error inside the dialog
+    await tester.enterText(find.byType(TextFormField), 'wrong-token-value');
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Invalid or expired invite token. Please check the token and try again.',
+      ),
+      findsOneWidget,
+    );
+
+    // Valid token succeeds and returns to Business Selection
+    await tester.enterText(
+      find.byType(TextFormField),
+      'valid-invite-token-123',
+    );
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Business'), findsOneWidget);
+  });
 }

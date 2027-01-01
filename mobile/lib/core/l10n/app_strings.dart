@@ -146,6 +146,18 @@ class AppStrings {
   String get errGenericFriendly => isAmharic
       ? 'ችግር ተፈጥሯል። እባክዎ ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።'
       : 'Something went wrong. Please check your details and connection, then try again.';
+  String get errInvalidInviteToken => isAmharic
+      ? 'የግብዣ ኮዱ ትክክል አይደለም ወይም ጊዜው አልፏል። እባክዎ ትክክለኛውን ኮድ አረጋግጠው እንደገና ይሞክሩ።'
+      : 'Invalid or expired invite token. Please check the token and try again.';
+  String get errInviteExpired => isAmharic
+      ? 'የዚህ ግብዣ ጊዜ አልፏል። የንግዱ ባለቤት አዲስ ግብዣ እንዲልክልዎ ይጠይቁ።'
+      : 'This invitation has expired. Ask the business owner for a new invite.';
+  String get errInviteWrongEmail => isAmharic
+      ? 'ይህ ግብዣ የተላከው ለሌላ ኢሜይል አድራሻ ነው። በተጋበዙበት ኢሜይል ይግቡ።'
+      : 'This invitation was issued to a different email address. Sign in with the invited email.';
+  String get errInviteAlreadyMember => isAmharic
+      ? 'እርስዎ ቀድሞውኑ የዚህ ንግድ ንቁ አባል ነዎት።'
+      : 'You are already an active member of this business.';
 
   // Generic state views & parameterized labels
   String get somethingWentWrongTitle =>
@@ -411,5 +423,31 @@ class AppStrings {
     'Preferences': 'ምርጫዎች',
     'New Offline Sale': 'አዲስ ያለ ኢንተርኔት ሽያጭ',
     'Sync Catalog Snapshot': 'የእቃ ዝርዝር አመሳስል',
+
+    // Invitations
+    'Pending Invitations': 'በመጠባበቅ ላይ ያሉ ግብዣዎች',
+    'Checking invitations...': 'ግብዣዎችን በመፈለግ ላይ...',
+    'No pending invitations': 'በመጠባበቅ ላይ ያለ ግብዣ የለም',
+    'Invitations sent to your verified email will appear here, or you can enter an invite token.':
+        'ወደ ተረጋገጠው ኢሜይልዎ የተላኩ ግብዣዎች እዚህ ይታያሉ፣ ወይም የግብዣ ኮድ ማስገባት ይችላሉ።',
+    'Enter Invite Token': 'የግብዣ ኮድ ያስገቡ',
+    'Accept via Invite Token': 'በግብዣ ኮድ ይቀበሉ',
+    'Invite Token': 'የግብዣ ኮድ',
+    'Paste the token shared by the business owner':
+        'የንግዱ ባለቤት የላከልዎትን ኮድ እዚህ ያስገቡ',
+    'Accept': 'ተቀበል',
+    'Accept Invitation': 'ግብዣውን ተቀበል',
+    'Invitation accepted': 'ግብዣው ተቀብሏል',
+    'Please enter an invite token.': 'እባክዎ የግብዣ ኮድ ያስገቡ።',
+    'Invite token must be at least 8 characters.':
+        'የግብዣ ኮዱ ቢያንስ 8 ፊደላት ወይም ቁጥሮች መሆን አለበት።',
+
+    // Guest partners & product units
+    'Guest (Walk-in Customer)': 'እንግዳ ደንበኛ (ነባሪ)',
+    'Guest (One-time Supplier)': 'እንግዳ አቅራቢ (ነባሪ)',
+    'Guest Supplier': 'እንግዳ አቅራቢ',
+    'Guest (Walk-in)': 'እንግዳ ደንበኛ',
+    'Number only': 'ቁጥር ብቻ',
+    'Unitless': 'መለኪያ የሌለው',
   };
 }

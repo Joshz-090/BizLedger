@@ -109,13 +109,13 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
   Future<void> _pickSupplier() async {
     final biz = ref.read(activeBusinessProvider);
     if (biz == null) return;
-    final selected = await showModalBottomSheet<SupplierModel>(
+    final selected = await showModalBottomSheet<_PickedSupplier>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _SupplierPickerSheet(businessId: biz.id),
     );
     if (selected != null) {
-      setState(() => _selectedSupplier = selected);
+      setState(() => _selectedSupplier = selected.supplier);
     }
   }
 
@@ -220,12 +220,6 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
   }
 
   Future<void> _submit() async {
-    if (_selectedSupplier == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select a supplier first')),
-      );
-      return;
-    }
     if (_lines.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Add at least one product to purchase')),
@@ -267,7 +261,7 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
     try {
       final created = await ref.read(purchasesProvider.notifier).createPurchase(
             PurchaseCreateInput(
-              supplierId: _selectedSupplier!.id,
+              supplierId: _selectedSupplier?.id,
               status: _purchaseStatus,
               discountAmount: _orderDiscount,
               taxRate: _taxRate,
@@ -329,13 +323,20 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
             child: ListTile(
               leading: const Icon(Icons.local_shipping_outlined),
               title: Text(
-                _selectedSupplier?.name ?? 'Select Supplier *',
+                _selectedSupplier?.name ?? 'Guest (One-time Supplier)',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                _selectedSupplier?.phone ?? 'Tap to choose an active supplier',
+                _selectedSupplier?.phone ??
+                    'Default one-time guest • Tap to select a registered supplier',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: _selectedSupplier != null
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      tooltip: 'Switch back to Guest',
+                      onPressed: () => setState(() => _selectedSupplier = null),
+                    )
+                  : const Icon(Icons.chevron_right_rounded),
               onTap: _pickSupplier,
             ),
           ),
@@ -677,6 +678,12 @@ class _LineRow extends StatelessWidget {
   }
 }
 
+class _PickedSupplier {
+  const _PickedSupplier(this.supplier);
+
+  final SupplierModel? supplier;
+}
+
 class _SupplierPickerSheet extends ConsumerStatefulWidget {
   const _SupplierPickerSheet({required this.businessId});
 
@@ -750,7 +757,18 @@ class _SupplierPickerSheetState extends ConsumerState<_SupplierPickerSheet> {
                   _load();
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded),
+                title: const Text(
+                  'Guest (One-time Supplier)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('Use default unregistered supplier'),
+                onTap: () => Navigator.pop(context, const _PickedSupplier(null)),
+              ),
+              const Divider(height: 1),
+              const SizedBox(height: 8),
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
@@ -766,7 +784,10 @@ class _SupplierPickerSheetState extends ConsumerState<_SupplierPickerSheet> {
                                     title: Text(s.name),
                                     subtitle:
                                         Text(s.phone ?? s.contactPerson ?? ''),
-                                    onTap: () => Navigator.pop(context, s),
+                                    onTap: () => Navigator.pop(
+                                      context,
+                                      _PickedSupplier(s),
+                                    ),
                                   );
                                 },
                               ),

@@ -83,7 +83,7 @@ class SaleInvoiceScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Bill To: ${sale.customerName ?? 'Walk-in Customer'}',
+                      'Bill To: ${sale.customerName ?? 'Guest (Walk-in)'}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const Divider(height: 24),

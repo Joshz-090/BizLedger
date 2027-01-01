@@ -381,3 +381,29 @@ def test_end_to_end_multi_business_workflow_and_isolation(client: TestClient) ->
         ).status_code
         == 403
     )
+
+
+def test_product_supports_number_and_unitless_units(client: TestClient) -> None:
+    token = build_supabase_jwt(email="units_owner@bizledger.et")
+    headers = auth_headers(token)
+    biz_id = client.post(
+        "/api/v1/businesses",
+        headers=headers,
+        json={"name": "Addis Supply", "business_type": "Retail"},
+    ).json()["data"]["id"]
+
+    for idx, unit in enumerate(("number", "unitless"), start=1):
+        resp = client.post(
+            f"/api/v1/businesses/{biz_id}/products",
+            headers=headers,
+            json={
+                "name": f"Item {unit}",
+                "sku": f"UNIT-{idx}",
+                "unit": unit,
+                "purchase_cost": "10.00",
+                "selling_price": "15.00",
+                "opening_stock": "4.000",
+            },
+        )
+        assert resp.status_code == 201
+        assert resp.json()["data"]["unit"] == unit

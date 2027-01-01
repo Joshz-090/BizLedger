@@ -217,6 +217,7 @@ class SupabaseAuthRepository implements AuthRepository {
       final response = await _supabase.auth.signUp(
         email: email.trim(),
         password: password,
+        emailRedirectTo: _config.emailRedirectUrl,
         data: {
           'full_name': fullName.trim(),
           if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
@@ -236,7 +237,10 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordReset({required String email}) async {
     try {
-      await _supabase.auth.resetPasswordForEmail(email.trim());
+      await _supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: _config.emailRedirectUrl,
+      );
     } catch (exc) {
       throw _mapAuthError(exc);
     }

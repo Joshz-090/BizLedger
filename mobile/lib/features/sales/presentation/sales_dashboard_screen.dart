@@ -268,7 +268,7 @@ class SaleListCard extends StatelessWidget {
           children: [
             const SizedBox(height: 4),
             Text(
-              '${sale.customerName ?? 'Walk-in Customer'} • ${Formatters.dateTime(sale.saleDate)}',
+              '${sale.customerName ?? 'Guest (Walk-in)'} • ${Formatters.dateTime(sale.saleDate)}',
             ),
             const SizedBox(height: 6),
             Wrap(

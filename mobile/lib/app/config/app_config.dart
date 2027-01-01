@@ -31,4 +31,16 @@ class AppConfig {
       supabaseUrl.trim().isNotEmpty &&
       supabaseAnonKey.trim().isNotEmpty &&
       !supabaseUrl.contains('your-project-ref');
+
+  /// Public redirect URL for Supabase email verification & password recovery.
+  /// Uses the hosted HTTPS backend confirmation page when available, or falls
+  /// back to the Android app deep link.
+  String get emailRedirectUrl {
+    final uri = Uri.tryParse(apiBaseUrl.trim());
+    if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+      final portPart = uri.hasPort ? ':${uri.port}' : '';
+      return '${uri.scheme}://${uri.host}$portPart/auth/confirmed';
+    }
+    return 'bizledger://login-callback';
+  }
 }

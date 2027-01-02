@@ -17,7 +17,7 @@ Many SMEs track sales in notebooks, inventory in spreadsheets, and Telebirr or b
 ---
 
 ## Key Features
-
+ 
 ### 1. Executive Dashboard & Bilingual UI
 - **Focused Hero Overview & Animated KPIs**: Highlights live Telebirr/bank SMS balance, Cash & Bank position, Purchases Value, Sales Revenue, Net Profit, Active Products, and Low-Stock alerts with smooth entrance and press animations.
 - **English & Amharic Support**: Defaults to English and switches cleanly to Amharic (`አማርኛ`) from Settings, with plain-language error messages for network, auth, and server issues.
